@@ -115,6 +115,37 @@ test("deployment monitor merges Render and Deplexo build/runtime logs",async()=>
   }
 });
 
+test("Render redeploy button is wired and queues the latest connected-branch commit",async()=>{
+  const previous={key:process.env.RENDER_API_KEY,service:process.env.RENDER_SERVICE_ID,fetch:globalThis.fetch};
+  process.env.RENDER_API_KEY="render-deploy-test-key";
+  process.env.RENDER_SERVICE_ID="render-deploy-service";
+  let request=null;
+  globalThis.fetch=async(input,options={})=>{
+    request={url:String(input),options};
+    return new Response(JSON.stringify({id:"deploy-queued-123",status:"created"}),{status:201,headers:{"content-type":"application/json"}});
+  };
+  const local=createApp(fixture(),{secret:SECRET,mediaSecret:"m".repeat(32)});
+  const srv=await new Promise(resolve=>{const x=local.listen(0,()=>resolve(x));});
+  try{
+    const page=await fetch("http://127.0.0.1:"+srv.address().port+"/"+SECRET+"/manage").then(r=>r.text());
+    assert.ok(page.includes('id="deployRender"'));
+    assert.match(page,/Deploy latest Render commit/);
+    const response=await previous.fetch("http://127.0.0.1:"+srv.address().port+"/"+SECRET+"/admin/deploy-render",{method:"POST"});
+    const out=await response.json();
+    assert.equal(response.status,202);
+    assert.equal(out.accepted,true);
+    assert.equal(out.id,"deploy-queued-123");
+    assert.match(request.url,/services\/render-deploy-service\/deploys$/);
+    assert.equal(request.options.method,"POST");
+    assert.equal(request.options.headers.Authorization,"Bearer render-deploy-test-key");
+    assert.deepEqual(JSON.parse(request.options.body),{clearCache:"do_not_clear"});
+  }finally{
+    await new Promise(resolve=>srv.close(resolve));
+    globalThis.fetch=previous.fetch;
+    for(const [key,value] of [["RENDER_API_KEY",previous.key],["RENDER_SERVICE_ID",previous.service]]){if(value===undefined)delete process.env[key];else process.env[key]=value;}
+  }
+});
+
 test("source list shows resolved names and per-source counts",async()=>{
   const out=await fetch(url("channels")).then(r=>r.json());
   assert.equal(out.channels.length,2);
