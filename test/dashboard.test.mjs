@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { createApp } from "../src/app.js";
 
 const SECRET = "dashboard-test-secret-123";
@@ -284,6 +285,7 @@ test("each supported audio format filter returns only its own format",async()=>{
 
 test("home banner holds the live streaming panel and the activity tab shows Deplexo events",async()=>{
   const html=await fetch(base+"/"+SECRET+"/manage").then(r=>r.text());
+  const serverSource=await readFile(new URL("../src/app.js",import.meta.url),"utf8");
   const hero=html.slice(html.indexOf('<section class="hero'),html.indexOf("</section>",html.indexOf('<section class="hero')));
   assert.match(hero,/id="currentTracks"/);
   assert.match(hero,/Scan for new songs/);
@@ -295,8 +297,8 @@ test("home banner holds the live streaming panel and the activity tab shows Depl
   const deployments=html.slice(html.indexOf('<section id="deployments"'),html.indexOf('<section id="activity"'));
   for(const id of ["renderCpu","renderRam","deplexoCpu","deplexoRam","renderDeployLogs","deplexoDeployLogs"])assert.ok(deployments.includes('id="'+id+'"'),"missing deployments control "+id);
   assert.ok(html.includes('function renderResourceMetrics(j)'));
-  assert.ok(html.includes('const readRenderMonthlyBandwidth = async () =>'),"Render monthly bandwidth is read from the provider metrics API");
-  assert.ok(html.includes('/v1/metrics/bandwidth?'),"Render usage uses the monthly bandwidth metrics endpoint");
+  assert.ok(serverSource.includes('const readRenderMonthlyBandwidth = async () =>'),"Render monthly bandwidth is read from the provider metrics API");
+  assert.ok(serverSource.includes('/v1/metrics/bandwidth?'),"Render usage uses the monthly bandwidth metrics endpoint");
   assert.ok(html.includes('function accountBandwidthBytes(account)'),"Deplexo account usage is parsed for its authoritative monthly bandwidth");
   assert.ok(html.includes('j.renderBandwidth?.available'),"Render provider monthly usage takes precedence over process-local bytes");
   assert.ok(html.includes('R.cpuLimitCores?Number(R.cpuLimitCores).toFixed(2)+" vCPU max"'),"Render CPU limit is displayed");
