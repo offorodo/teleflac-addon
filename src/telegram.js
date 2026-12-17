@@ -778,23 +778,49 @@ export class TelegramSource {
   }
 
   /** Snapshot files in Saved Messages, newest first. */
-  async findSnapshots() {
-    const isSnap = (m) => m?.media && (m.message || "").startsWith(SNAP_TAG);
-    let hits = [];
+  async findSnapshots({ strict = false } = {}) {
+    const isSnap = (m) => m?.media && typeof m.message === "string" && m.message.startsWith(SNAP_TAG);
+    const hits = new Map();
+    const pageSize = 100;
+    let offsetId = 0;
     try {
-      hits = (await this.client.getMessages("me", { search: SNAP_TAG, limit: 20 })).filter(isSnap);
+      // Telegram only returns a bounded page. Walk the complete search result set so cleanup
+      // never leaves older snapshots behind just because there were more than the first page.
+      while (true) {
+        const options = { search: SNAP_TAG, limit: pageSize };
+        if (offsetId) options.offsetId = offsetId;
+        const page = await this.client.getMessages("me", options);
+        if (!Array.isArray(page)) throw new Error("Telegram returned an invalid Saved Messages search page");
+        for (const message of page) {
+          if (isSnap(message) && Number(message.id) > 0) hits.set(Number(message.id), message);
+        }
+        if (page.length < pageSize) break;
+        const ids = page.map((message) => Number(message?.id)).filter((id) => Number.isSafeInteger(id) && id > 0);
+        const nextOffset = ids.length ? Math.min(...ids) : 0;
+        if (!nextOffset || (offsetId && nextOffset >= offsetId)) {
+          throw new Error("Telegram Saved Messages search pagination did not advance; refusing incomplete cleanup");
+        }
+        offsetId = nextOffset;
+      }
     } catch (e) {
       logEvent("snapshot_lookup_failed", { stage: "tag search", error: e.message }, true);
+      // Cleanup must fail closed. A recent-history sample is useful for startup recovery,
+      // but is not proof that every older snapshot has been found.
+      if (strict) throw e;
     }
-    if (!hits.length) {
+
+    if (!strict && !hits.size) {
       try {
-        hits = (await this.client.getMessages("me", { limit: 100 })).filter(isSnap);
+        const recent = await this.client.getMessages("me", { limit: 100 });
+        for (const message of recent) {
+          if (isSnap(message) && Number(message.id) > 0) hits.set(Number(message.id), message);
+        }
       } catch (e) {
         logEvent("snapshot_lookup_failed", { stage: "recent messages fallback", error: e.message }, true);
         throw e;
       }
     }
-    return hits.sort((a, b) => b.id - a.id);
+    return [...hits.values()].sort((a, b) => Number(b.id) - Number(a.id));
   }
 
   /** On startup with no local cache: download the newest snapshot so loadCache() can read it. */
@@ -871,10 +897,11 @@ export class TelegramSource {
       const compressedBytes = fs.statSync(gz).size;
       logEvent("snapshot_export_ready", { compressedBytes });
       // Upload first so the last known-good snapshot remains available until the new file exists.
+      const snapshotCaption = `${SNAP_TAG} ${this.records.size} songs ${new Date().toISOString()}`;
       let lastUploadPercent = 0;
       const uploaded = await this.client.sendFile("me", {
         file: gz,
-        caption: `${SNAP_TAG} ${this.records.size} songs ${new Date().toISOString()}`,
+        caption: snapshotCaption,
         forceDocument: true,
         progressCallback: (current, total = compressedBytes) => {
           if (!total) return;
@@ -886,20 +913,46 @@ export class TelegramSource {
         },
       });
       this.snapshotSaved = true;
-      const uploadedMessage = Array.isArray(uploaded) ? uploaded[0] : uploaded;
+      const uploadedMessage = Array.isArray(uploaded)
+        ? uploaded.find((message) => Number(message?.id) > 0) || uploaded[0]
+        : uploaded;
       const uploadedId = Number(uploadedMessage?.id || 0);
       logEvent("snapshot_uploaded", { songs: this.records.size, compressedBytes, messageId: uploadedId || undefined });
 
-      // Re-query after the upload and retain only the new snapshot. This also catches older
-      // copies missed by Telegram's delayed search index when they are in the recent history.
-      const snapshots = await this.findSnapshots();
-      const keepId = uploadedId || Number(snapshots[0]?.id || 0);
-      if (!keepId) throw new Error("New index file was uploaded, but its Saved Messages entry could not be verified; keeping all snapshots.");
-      const obsolete = snapshots.filter((m) => Number(m.id) !== keepId);
-      if (obsolete.length) {
-        logEvent("old_snapshots_cleanup_started", { count: obsolete.length, keptMessageId: keepId });
-        await this.client.deleteMessages("me", obsolete.map((m) => m.id), { revoke: true });
-        logEvent("old_snapshots_deleted", { count: obsolete.length, keptMessageId: keepId });
+      // Require a complete Telegram search before deleting anything. If sendFile did not
+      // return a message ID, identify this exact upload by its unique caption; never assume
+      // the newest search result is the upload because Telegram search indexing can lag.
+      const snapshots = await this.findSnapshots({ strict: true });
+      const uploadedByCaption = snapshots.find((message) =>
+        message?.media && message.message === snapshotCaption
+      );
+      const returnedMessageIsExactUpload = uploadedId > 0 &&
+        uploadedMessage?.media && uploadedMessage.message === snapshotCaption;
+      const keepId = returnedMessageIsExactUpload ? uploadedId : Number(uploadedByCaption?.id || 0);
+      if (!keepId) {
+        throw new Error("New index upload could not be verified in Saved Messages; preserving every existing snapshot.");
+      }
+
+      const obsoleteIds = [...new Set(snapshots
+        .filter((message) => Number(message.id) !== keepId && Number(message.id) > 0)
+        .map((message) => Number(message.id)))];
+      if (obsoleteIds.length) {
+        logEvent("old_snapshots_cleanup_started", { count: obsoleteIds.length, keptMessageId: keepId });
+        let deleted = 0;
+        try {
+          // Telegram delete requests are kept to small batches to avoid oversized RPCs.
+          for (let offset = 0; offset < obsoleteIds.length; offset += 100) {
+            const batch = obsoleteIds.slice(offset, offset + 100);
+            await this.client.deleteMessages("me", batch, { revoke: true });
+            deleted += batch.length;
+          }
+        } catch (e) {
+          logEvent("old_snapshot_cleanup_failed", {
+            error: e.message, deleted, count: obsoleteIds.length, keptMessageId: keepId,
+          }, true);
+          throw e;
+        }
+        logEvent("old_snapshots_deleted", { count: deleted, keptMessageId: keepId });
       } else {
         logEvent("old_snapshots_deleted", { count: 0, keptMessageId: keepId });
       }
