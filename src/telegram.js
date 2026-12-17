@@ -870,9 +870,9 @@ export class TelegramSource {
       await pipeline(fs.createReadStream(this.cacheFile), meter, zlib.createGzip(), fs.createWriteStream(gz));
       const compressedBytes = fs.statSync(gz).size;
       logEvent("snapshot_export_ready", { compressedBytes });
-      const old = await this.findSnapshots(); // looked up before sending, so the new copy is not in it
+      // Upload first so the last known-good snapshot remains available until the new file exists.
       let lastUploadPercent = 0;
-      await this.client.sendFile("me", {
+      const uploaded = await this.client.sendFile("me", {
         file: gz,
         caption: `${SNAP_TAG} ${this.records.size} songs ${new Date().toISOString()}`,
         forceDocument: true,
@@ -886,12 +886,22 @@ export class TelegramSource {
         },
       });
       this.snapshotSaved = true;
-      logEvent("snapshot_uploaded", { songs: this.records.size, compressedBytes });
-      if (old.length) {
-        logEvent("old_snapshots_cleanup_started", { count: old.length });
-        await this.client.deleteMessages("me", old.map((m) => m.id), { revoke: true })
-          .then(() => logEvent("old_snapshots_deleted", { count: old.length }))
-          .catch((e) => logEvent("old_snapshot_cleanup_failed", { error: e.message }, true));
+      const uploadedMessage = Array.isArray(uploaded) ? uploaded[0] : uploaded;
+      const uploadedId = Number(uploadedMessage?.id || 0);
+      logEvent("snapshot_uploaded", { songs: this.records.size, compressedBytes, messageId: uploadedId || undefined });
+
+      // Re-query after the upload and retain only the new snapshot. This also catches older
+      // copies missed by Telegram's delayed search index when they are in the recent history.
+      const snapshots = await this.findSnapshots();
+      const keepId = uploadedId || Number(snapshots[0]?.id || 0);
+      if (!keepId) throw new Error("New index file was uploaded, but its Saved Messages entry could not be verified; keeping all snapshots.");
+      const obsolete = snapshots.filter((m) => Number(m.id) !== keepId);
+      if (obsolete.length) {
+        logEvent("old_snapshots_cleanup_started", { count: obsolete.length, keptMessageId: keepId });
+        await this.client.deleteMessages("me", obsolete.map((m) => m.id), { revoke: true });
+        logEvent("old_snapshots_deleted", { count: obsolete.length, keptMessageId: keepId });
+      } else {
+        logEvent("old_snapshots_deleted", { count: 0, keptMessageId: keepId });
       }
     } finally {
       fs.rmSync(gz, { force: true });
