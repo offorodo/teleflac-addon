@@ -303,7 +303,6 @@ test("home banner holds the live streaming panel and the activity tab shows Depl
 
   assert.doesNotMatch(overview,/id="renderCpu"|id="deplexoCpu"|CPU &amp; RAM usage/);
   for(const id of ["songs","librarySize","sourceCount","played","totalAudioBytes","deliveryBytes","deliveryStreams","sent","streams","scanBar","recent"])assert.match(overview,new RegExp('id="'+id+'"'),id);
-  const deployments=html.slice(html.indexOf('<section id="deployments"'),html.indexOf('<section id="activity"'));
   for(const id of ["renderCpu","renderRam","deplexoCpu","deplexoRam","renderDeployLogs","deplexoDeployLogs"])assert.ok(deployments.includes('id="'+id+'"'),"missing deployments control "+id);
   assert.ok(html.includes('function renderTelemetry(j)'));
   assert.ok(serverSource.includes('createRenderFetchers('),"Render usage is read through the provider telemetry module");
