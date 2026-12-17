@@ -127,7 +127,7 @@ test("Render redeploy button is wired and queues the latest connected-branch com
   const local=createApp(fixture(),{secret:SECRET,mediaSecret:"m".repeat(32)});
   const srv=await new Promise(resolve=>{const x=local.listen(0,()=>resolve(x));});
   try{
-    const page=await fetch("http://127.0.0.1:"+srv.address().port+"/"+SECRET+"/manage").then(r=>r.text());
+    const page=await previous.fetch("http://127.0.0.1:"+srv.address().port+"/"+SECRET+"/manage").then(r=>r.text());
     assert.ok(page.includes('id="deployRender"'));
     assert.match(page,/Deploy latest Render commit/);
     const response=await previous.fetch("http://127.0.0.1:"+srv.address().port+"/"+SECRET+"/admin/deploy-render",{method:"POST"});
