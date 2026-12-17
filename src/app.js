@@ -355,7 +355,21 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
   const managerRecords = () => {
     const size = Number(source.size) || 0;
     if (!managerRecordsCache || size !== managerRecordsCacheSize) {
-      managerRecordsCache = [...(source.records?.values?.() || [])];
+      // Parse SQLite JSON and normalize searchable/sortable fields only once per index version.
+      managerRecordsCache = [...(source.records?.values?.() || [])].map((rec) => {
+        const title = rec.title || "Untitled";
+        const artist = rec.artist || "";
+        const album = rec.album || "";
+        const fileName = rec.fileName || "";
+        return {
+          rec, ext: managerFormat(rec), title, artist, album, fileName,
+          titleKey: title.toLowerCase(), artistKey: artist.toLowerCase(),
+          fileNameKey: fileName.toLowerCase(),
+          searchKey: [title, artist, album, fileName, rec.id, rec.msgId, rec.peerId].join(" ").toLowerCase(),
+          size: Number(rec.size) || 0, duration: Number(rec.duration) || 0,
+          peerId: String(rec.peerId), msgId: rec.msgId || 0, date: Number(rec.date) || 0
+        };
+      });
       managerRecordsCacheSize = size;
     }
     return managerRecordsCache;
@@ -374,7 +388,11 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
     const minDuration = Math.max(0, Number(req.query.minDuration) || 0);
     const maxDuration = Math.max(0, Number(req.query.maxDuration) || 0);
     const sort = String(req.query.sort || "title").toLowerCase();
-    const compareText = (a,b) => String(a || "").localeCompare(String(b || ""), undefined, { sensitivity:"base" });
+    // ASCII-style case-insensitive comparison is much cheaper than localeCompare for a 200k+ index.
+    const compareText = (a,b) => {
+      const x=String(a || "").toLowerCase(), y=String(b || "").toLowerCase();
+      return x<y?-1:x>y?1:0;
+    };
     const compare = (a,b) => {
       let result = 0;
       switch (sort) {
@@ -405,22 +423,20 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
       }
     };
     let order=0;
-    for (const rec of managerRecords()) {
+    for (const item of managerRecords()) {
       const currentOrder=order++;
-      const ext=managerFormat(rec);
+      const {rec,ext,size,duration,peerId,title,artist,album,fileName,msgId,date,searchKey}=item;
       if(format!=="all" && ext!==format) continue;
-      if(peer && String(rec.peerId)!==peer) continue;
-      const size=Number(rec.size)||0, duration=Number(rec.duration)||0;
+      if(peer && peerId!==peer) continue;
       if(minSize && size<minSize) continue;
       if(maxSize && size>maxSize) continue;
       if(minDuration && duration<minDuration) continue;
       if(maxDuration && duration>maxDuration) continue;
-      const channel=byPeer.get(String(rec.peerId));
-      const title=rec.title||"Untitled", artist=rec.artist||"", album=rec.album||"", fileName=rec.fileName||"";
-      const sourceName=channel?.title||channel?.ref||String(rec.peerId);
-      if(q && ![title,artist,album,fileName,rec.id,rec.msgId,rec.peerId,sourceName].some(value=>String(value??"").toLowerCase().includes(q))) continue;
+      const channel=byPeer.get(peerId);
+      const sourceName=channel?.title||channel?.ref||peerId;
+      if(q && !searchKey.includes(q) && !sourceName.toLowerCase().includes(q)) continue;
       const candidate={rec,order:currentOrder,id:String(rec.id),title,artist,album,fileName,format:ext,size,duration,source:sourceName,
-        peerId:String(rec.peerId),msgId:rec.msgId||0,date:Number(rec.date)||0};
+        peerId,msgId,date};
       total++;
       if(heap.length<keep) {
         heap.push(candidate);
