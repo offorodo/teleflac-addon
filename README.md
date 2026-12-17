@@ -1,3 +1,5 @@
+![TeleFLAC dashboard](docs/screenshots/overview.png)
+
 # TeleFLAC – Telegram Music Add-on for BitChord
 
 TeleFLAC lets you search and play music from Telegram chats and channels in [BitChord](https://bitchord.kushagrasingh.in/docs).
@@ -134,10 +136,6 @@ In Render, open your service and select **Logs**. You can see Telegram connectio
 - A healthy status does not guarantee playback; test by playing a track in BitChord.
 
 ## Screenshots
-
-**Dashboard**
-
-![TeleFLAC dashboard](docs/screenshots/overview.png)
 
 **Telegram sources**
 
