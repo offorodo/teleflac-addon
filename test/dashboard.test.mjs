@@ -283,7 +283,11 @@ test("home banner holds the live streaming panel and the activity tab shows Depl
   assert.doesNotMatch(overview,/id="renderCpu"|id="deplexoCpu"|CPU &amp; RAM usage/);
   for(const id of ["songs","librarySize","sourceCount","played","totalAudioBytes","deliveryBytes","deliveryStreams","sent","streams","searches","uptime","scanBar","recent"])assert.match(overview,new RegExp('id="'+id+'"'),id);
   const deployments=html.slice(html.indexOf('<section id="deployments"'),html.indexOf('<section id="activity"'));
-  for(const id of ["renderCpu","renderRam","renderRamLimit","deplexoCpu","deplexoRam","deplexoResourceLimit","renderDeployLogs","deplexoDeployLogs"])assert.ok(deployments.includes('id="'+id+'"'),"missing deployments control "+id);
+  for(const id of ["renderCpu","renderRam","deplexoCpu","deplexoRam","renderDeployLogs","deplexoDeployLogs"])assert.ok(deployments.includes('id="'+id+'"'),"missing deployments control "+id);
+  assert.ok(html.includes('function renderResourceMetrics(j)'));
+  assert.ok(html.includes('toFixed(0)+"% · "+ram'),"RAM usage displays bold percentage alongside used/limit");
+  assert.ok(html.includes('mb(renderUsed)+" / "+mb(renderLimit)+" MB'),"Render RAM displays used/limit in MB");
+  assert.ok(html.includes('"limitBytes"'),"Deplexo cgroup memory limit is read");
   assert.ok(html.includes('s%=3600;let m=Math.floor(s/60);s%=60;return'),"uptime formatter must normalize seconds");
   assert.ok(html.includes('events(mergedEvents(stats),$("#allActivity"))'));
 });
