@@ -1227,8 +1227,29 @@ set("resourceStatus","Percentages show usage against each container limit where 
 }
 function accountBandwidthBytes(account){
  const root=account?.usage;if(!root)return null;const candidates=[];
- const walk=(v,path="",depth=0)=>{if(depth>8||v==null)return;if(Array.isArray(v)){v.forEach((x,i)=>walk(x,path+"["+i+"]",depth+1));return}if(typeof v!=="object")return;for(const [k,x] of Object.entries(v)){const p=path+"."+k,low=p.toLowerCase();if(x&&typeof x==="object"){walk(x,p,depth+1);continue}if(!/(bandwidth|transfer|traffic|network|egress|outbound)/i.test(low)||!/(used|usage|consumed|total|bytes|gb|gib)/i.test(low))continue;let n=typeof x==="number"?x:null,unit="";if(typeof x==="string"){const m=x.trim().match(/^([0-9]+(?:\\.[0-9]+)?)\\s*(bytes?|b|kib|mib|gib|kb|mb|gb|tb)?$/i);if(m){n=Number(m[1]);unit=(m[2]||"").toLowerCase()}}if(n==null||!Number.isFinite(n)||n<0)continue;const key=low+" "+unit;const multiplier=/gib/.test(key)?1024**3:/mib/.test(key)?1024**2:/kib/.test(key)?1024:/tb/.test(key)?1000**4:/gb/.test(key)?1000**3:/mb/.test(key)?1000**2:/kb/.test(key)?1000:1;candidates.push({bytes:n*multiplier,path:p,raw:String(x)})}};
- walk(root);candidates.sort((x,y)=>{const score=x=>/(month|monthly|account)/i.test(x.path)?2:1;return score(y)-score(x)});return candidates[0]||null;
+ const walk=(v,path="",depth=0,unitHint="")=>{
+  if(depth>8||v==null)return;
+  if(Array.isArray(v)){v.forEach((x,i)=>walk(x,path+"["+i+"]",depth+1,unitHint));return}
+  if(typeof v!=="object")return;
+  const localUnit=String(v.unit||v.units||unitHint||"").toLowerCase();
+  for(const [k,x] of Object.entries(v)){
+   const p=path+"."+k,low=p.toLowerCase();
+   if(x&&typeof x==="object"){walk(x,p,depth+1,localUnit);continue}
+   if(!/(bandwidth|transfer|traffic|network|egress|outbound)/i.test(low)||!/(used|usage|consumed|total|bytes|gb|gib|bandwidth)/i.test(low))continue;
+   let n=typeof x==="number"?x:null,unit=localUnit;
+   if(typeof x==="string"){const m=x.trim().match(/^([0-9]+(?:\\.[0-9]+)?)\\s*(bytes?|b|kib|mib|gib|kb|mb|gb|tb)?$/i);if(m){n=Number(m[1]);unit=(m[2]||unit).toLowerCase()}}
+   if(n==null||!Number.isFinite(n)||n<0)continue;
+   const key=(low+" "+unit).toLowerCase();
+   const multiplier=/gib/.test(key)?1024**3:/mib/.test(key)?1024**2:/kib/.test(key)?1024:/tb/.test(key)?1000**4:/gb/.test(key)?1000**3:/mb/.test(key)?1000**2:/kb/.test(key)?1000:1;
+   candidates.push({bytes:n*multiplier,path:p,raw:String(x),unit});
+  }
+ };
+ walk(root);
+ candidates.sort((x,y)=>{
+  const score=e=>(/(used|usage|consumed|egress|outbound)/i.test(e.path)?4:0)+(/(month|monthly|account)/i.test(e.path)?2:0)+(/limit|quota|allowance/i.test(e.path)?-3:0);
+  return score(y)-score(x);
+ });
+ return candidates[0]||null;
 }
 function renderBandwidth(j){
  const renderProcessBytes=Math.max(0,Number(j.bytesServed)||0),renderBytes=j.renderBandwidth?.available?Math.max(0,Number(j.renderBandwidth.bytes)||0):renderProcessBytes,deplexoProcessBytes=Math.max(0,Number(j.delivery?.totals?.bytesOut)||0),deplexoAccount=accountBandwidthBytes(j.deplexoAccount),renderLimit=5*1000**3,deplexoLimit=100*1000**3;
