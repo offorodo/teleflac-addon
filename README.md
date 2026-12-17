@@ -144,19 +144,106 @@ Without a persistent disk, the service falls back to a temporary cache and may r
 
 The configured channel list is also restored from Telegram Saved Messages, so the persistent disk is a cache optimization rather than the only source of configured channels.
 
-### Optional: serve audio from another host
+## Split deployment architecture: Render + Deplexo
 
-By default this service sends the audio itself. To keep audio off Render's bandwidth, run the delivery module included in [bitchord-hires-addon](https://github.com/offorodo/bitchord-hires-addon) (`delivery/`) and set:
+This project is split to use the strengths of both free hosting plans. Based on the limits you reported, Render has more CPU but only about 5 GB outbound bandwidth; Deplexo has about 100 GB bandwidth but less CPU and RAM. These are your reported plan figures, not a guarantee of provider limits.
 
-| Variable | Default | Purpose |
+- **Render runs the controller:** Telegram source management, indexing, search, metadata, manifest/API responses and encrypted playback-token creation. These jobs need CPU but send relatively little data.
+- **Deplexo runs delivery:** it uses its own Telegram login to locate the requested message, fetches bounded chunks/byte ranges and sends the audio to BitChord. This moves the heavy audio bandwidth away from Render.
+- **BitChord remains unchanged.** It talks to Render for search and metadata, then receives audio from Deplexo using the playback URL returned by the controller.
+
+Render still uses some bandwidth for API/control traffic; this architecture reduces audio bandwidth on Render rather than making it zero.
+
+### Request flow
+
+```text
+BitChord -> Render controller (index/search/metadata)
+         <- encrypted, expiring playback URL
+BitChord -> Deplexo delivery (token verification)
+         <- requested Telegram audio bytes (HTTP Range / 206)
+```
+
+### Which repository goes where?
+
+| Repository | Deploy on | Job |
 | --- | --- | --- |
-| `DELIVERY_URL` | unset | Base URL of the delivery host, e.g. `https://bitchord-hires-addon.de.deplexo.com` |
-| `STREAM_TOKEN_KEY` | unset | Secret shared with the delivery host, 32+ characters |
-| `STREAM_TOKEN_TTL` | `10800` | Lifetime of a playback link, in seconds |
+| [offorodo/teleflac-new](https://github.com/offorodo/teleflac-new) | **Render** | Controller, Telegram indexing/search, source manager, BitChord manifest/API, token signing |
+| [offorodo/teleflac-new-deplexo](https://github.com/offorodo/teleflac-new-deplexo) | **Deplexo** | Telegram file lookup and audio delivery only |
 
-With both `DELIVERY_URL` and `STREAM_TOKEN_KEY` set, `/stream/:id` returns an encrypted, expiring link on the delivery host and `/media/:id` answers with a redirect. This service sends no audio bytes. Unset both to go back.
+Do not swap these deployments. Deplexo does not provide the BitChord manifest or search API.
 
-The song index is kept in a temporary SQLite database (Node 22.13+) instead of the JavaScript heap; set `INDEX_STORE=memory` to disable that. `index-v1.json` and the Saved Messages snapshot are unchanged.
+### Environment variables on Render
+
+Keep the existing controller variables. For split delivery, set:
+
+| Variable | Value |
+| --- | --- |
+| `DELIVERY_URL` | `https://offorodo-addon.de.deplexo.com` (base URL only; no trailing slash and no route path) |
+| `STREAM_TOKEN_KEY` | The same random secret used on Deplexo; at least 32 characters |
+| `STREAM_TOKEN_TTL` | Optional; token lifetime in seconds; default `10800` |
+
+Render keeps its existing `TG_API_ID`, `TG_API_HASH`, `TG_SESSION`, `TG_CHANNELS`, and `ADDON_SECRET`. `TG_SESSION` is the controller's Telegram login for indexing and search.
+
+### Environment variables on Deplexo
+
+Set these in the Deplexo deployment:
+
+| Variable | Value / rule |
+| --- | --- |
+| `TG_API_ID` | Same value as Render |
+| `TG_API_HASH` | Same value as Render |
+| `TG_STREAM_SESSION` | A separate, newly generated Telegram session; do not copy Render's `TG_SESSION` |
+| `STREAM_TOKEN_KEY` | Exactly the same value as Render |
+| `DELIVERY_MAX_STREAMS` | Recommended `2` for lower RAM |
+| `DELIVERY_CHUNK_KB` | Recommended `128` for lower RAM |
+| `DELIVERY_PREFETCH` | Recommended `0` to avoid reading extra chunks ahead |
+| `DELIVERY_STALL_SECONDS` | Optional; default `120` |
+
+The live health response previously showed `max=4`, `chunkKB=256`, and `prefetchChunks=1`; these are the active values observed at that time. Set the conservative values above explicitly in Deplexo if you want to reduce memory pressure.
+
+### What must match, and what must be different?
+
+| Setting | Render | Deplexo | Rule |
+| --- | --- | --- | --- |
+| Telegram API ID | `TG_API_ID` | `TG_API_ID` | Same |
+| Telegram API hash | `TG_API_HASH` | `TG_API_HASH` | Same |
+| Telegram login | `TG_SESSION` | `TG_STREAM_SESSION` | **Different session strings** |
+| Token secret | `STREAM_TOKEN_KEY` | `STREAM_TOKEN_KEY` | **Exactly the same secret** |
+| Delivery URL | `DELIVERY_URL` | — | Render points to Deplexo |
+| Source list | `TG_CHANNELS` | — | Controller owns the configured source/index |
+| Addon secret | `ADDON_SECRET` | — | Protects the Render addon URL |
+
+Both Telegram sessions should belong to an account that can access the same source chats/channels. The session strings must be different. The API ID/hash may be the same because they identify the Telegram application, not the login session.
+
+Separate sessions give the two independent Telegram clients their own authorization keys. Reusing one session string concurrently on Render and Deplexo can cause Telegram session conflicts such as `AUTH_KEY_DUPLICATED`; separate sessions also prevent a reconnect in one service from disrupting the other's login. Render's session indexes/searches; Deplexo's session retrieves audio.
+
+### Generate the shared key once
+
+Run this locally:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+```
+
+Copy the exact same output to `STREAM_TOKEN_KEY` on both services. Do not generate two different keys. Never commit the key, Telegram sessions or API hash to GitHub. If the shared key is exposed, rotate it on both services together.
+
+### Deployment and synchronization checklist
+
+1. Deploy `teleflac-new-deplexo` on Deplexo.
+2. Set Deplexo's `TG_API_ID`, `TG_API_HASH`, `TG_STREAM_SESSION`, shared `STREAM_TOKEN_KEY`, and the chosen stream limits.
+3. Check `https://offorodo-addon.de.deplexo.com/delivery/health?strict=1`. It should report `ok: true`, `ready: true`, and Telegram `connected: true` / `authorized: true`.
+4. On Render, keep the existing controller settings and set `DELIVERY_URL=https://offorodo-addon.de.deplexo.com` plus the same `STREAM_TOKEN_KEY`.
+5. Redeploy Render. Its startup log should show `[Startup] Audio delivery: https://offorodo-addon.de.deplexo.com`.
+6. Add the **Render manifest URL** to BitChord, not the Deplexo URL.
+7. Play a Telegram track. Deplexo's `started` and `bytesOutMB` should increase; `completed` should increase when a requested range finishes. A seek/stop can count as an interruption and is not automatically a failure.
+
+The Deplexo root URL may return `not_found`; that is expected because it has no homepage. Use the health route above. Do not put `/delivery/health` in Render's `DELIVERY_URL`; use only the base URL.
+
+### Keep token code compatible
+
+Render signs playback tokens in `src/token.js`; Deplexo verifies them in `delivery/token.js`. Keep the token version, HKDF-SHA256 salt/info, AES-256-GCM layout and payload fields compatible. The peer reference must include the Telegram peer type and ID, plus an access hash for channels/users; the token also carries the message ID, file size and content type. Any change to one side must be matched on the other side and tested with real playback.
+
+The token contains a Telegram message reference, not a Telegram session or audio bytes. Deplexo uses its own authorized session to fetch the message and stream the requested range.
 
 ## 4. Add or manage Telegram sources
 
