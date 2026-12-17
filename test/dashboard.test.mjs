@@ -292,8 +292,16 @@ test("home banner holds the live streaming panel and the activity tab shows Depl
   assert.match(hero,/Export report/);
   const overview=html.slice(html.indexOf('<section id="overview"'),html.indexOf('<section id="sources"'));
   assert.doesNotMatch(overview,/id="currentTracks"/);
+  assert.doesNotMatch(overview,/Service &amp; storage|id="telegram"|id="snapshot"|id="searches"|id="uptime"/,"service diagnostics and counters must not clutter Overview");
+  const library=html.slice(html.indexOf('<section id="library"'),html.indexOf('<section id="deployments"'));
+  for(const id of ["storageAudio","storageRecords"])assert.ok(library.includes('id="'+id+'"'),"library must show "+id);
+  const deployments=html.slice(html.indexOf('<section id="deployments"'),html.indexOf('<section id="activity"'));
+  assert.ok(deployments.includes('id="uptime"'),"service uptime belongs in Deployments & logs");
+  const activity=html.slice(html.indexOf('<section id="activity"'),html.indexOf('<section id="settings"'));
+  for(const id of ["diagTelegram","diagSnapshot","searches"])assert.ok(activity.includes('id="'+id+'"'),"diagnostics must show "+id);
+
   assert.doesNotMatch(overview,/id="renderCpu"|id="deplexoCpu"|CPU &amp; RAM usage/);
-  for(const id of ["songs","librarySize","sourceCount","played","totalAudioBytes","deliveryBytes","deliveryStreams","sent","streams","searches","uptime","scanBar","recent"])assert.match(overview,new RegExp('id="'+id+'"'),id);
+  for(const id of ["songs","librarySize","sourceCount","played","totalAudioBytes","deliveryBytes","deliveryStreams","sent","streams","scanBar","recent"])assert.match(overview,new RegExp('id="'+id+'"'),id);
   const deployments=html.slice(html.indexOf('<section id="deployments"'),html.indexOf('<section id="activity"'));
   for(const id of ["renderCpu","renderRam","deplexoCpu","deplexoRam","renderDeployLogs","deplexoDeployLogs"])assert.ok(deployments.includes('id="'+id+'"'),"missing deployments control "+id);
   assert.ok(html.includes('function renderTelemetry(j)'));
