@@ -973,10 +973,10 @@ statusEl.title=JSON.stringify({usage:A.usage,liveStats:A.liveStats}).slice(0,400
 const age=Number(A.ageMs)||0;
 statusEl.textContent="Account API connected"+(age?" · updated "+dur(age)+" ago":"");
 };
-function metricValue(root,keys){
+function metricEntry(root,keys){
 const wanted=new Set(keys.map(k=>k.toLowerCase().replace(/[^a-z0-9]/g,"")));
 let found=null;
-const walk=(v,d=0)=>{if(found!==null||d>7||v==null)return;if(Array.isArray(v)){for(const x of v)walk(x,d+1);return}if(typeof v!=="object")return;for(const [k,x] of Object.entries(v)){const n=k.toLowerCase().replace(/[^a-z0-9]/g,"");if(wanted.has(n)&&(typeof x==="number"||typeof x==="string")){found=x;return}}for(const x of Object.values(v))walk(x,d+1)};
+const walk=(v,d=0)=>{if(found!==null||d>7||v==null)return;if(Array.isArray(v)){for(const x of v)walk(x,d+1);return}if(typeof v!=="object")return;for(const [k,x] of Object.entries(v)){const n=k.toLowerCase().replace(/[^a-z0-9]/g,"");if(wanted.has(n)&&(typeof x==="number"||typeof x==="string")){found={key:n,value:x};return}}for(const x of Object.values(v))walk(x,d+1)};
 walk(root);return found;
 }
 function renderResourceMetrics(j){
@@ -985,16 +985,18 @@ $("#renderCpu").textContent=R.cpuLimitPercent!=null?R.cpuLimitPercent+"% of limi
 $("#renderRam").textContent=R.memoryUsedBytes!=null?fmt(R.memoryUsedBytes):"Unavailable";
 $("#renderRamLimit").textContent=R.memoryLimitBytes?fmt(R.memoryLimitBytes)+" limit · "+(R.memoryPercent==null?R.scope||"container":R.memoryPercent+"% used"):((R.scope||"process")+" memory · limit unavailable");
 const L=j.deplexoAccount?.liveStats||null;
-const cpu=metricValue(L,["cpuPercent","cpu_pct","cpuUsagePercent","cpuUsage","cpu"]);
-const memUsed=metricValue(L,["memoryUsedBytes","memUsed","memoryUsed","memoryBytes","memory"]);
-const memLimit=metricValue(L,["memoryLimitBytes","memLimit","memoryLimit","memoryTotalBytes"]);
-const memPct=metricValue(L,["memoryPercent","memPct","memory_pct"]);
-const cpuLimit=metricValue(L,["cpuLimit","cpuLimitCores","cpu_limit","cpuQuota"]);
-const asNum=v=>v==null||v===""?null:Number(v);
-const c=asNum(cpu),mu=asNum(memUsed),ml=asNum(memLimit),mp=asNum(memPct);
-$("#deplexoCpu").textContent=c==null?"Unavailable":(c<=1&&String(cpu).includes(".")?(c*100).toFixed(1):c.toFixed(1))+"%";
-$("#deplexoRam").textContent=mu==null?"Unavailable":(/byte/i.test(String(memUsed))||mu>1024?fmt(mu):mu.toFixed(1)+" MB")+(mp!=null?" · "+mp.toFixed(1)+"%":"");
-$("#deplexoResourceLimit").textContent=[cpuLimit!=null?String(cpuLimit)+" CPU":null,ml!=null?fmt(ml)+" RAM":null].filter(Boolean).join(" · ")||"See plan limits";
+const cpu=metricEntry(L,["cpuPercent","cpu_percent","cpu_pct","cpuUsagePercent","cpuUsage","cpu"]);
+const memUsed=metricEntry(L,["memoryUsedBytes","memory_usage_bytes","memUsed","memoryUsed","memoryBytes","memory_mb","memory"]);
+const memLimit=metricEntry(L,["memoryLimitBytes","memory_limit_bytes","memLimit","memoryLimit","memoryTotalBytes","memory_limit_mb"]);
+const memPct=metricEntry(L,["memoryPercent","memory_percent","memPct","memory_pct"]);
+const cpuLimit=metricEntry(L,["cpuLimit","cpu_limit","cpuLimitCores","cpuQuota"]);
+const numeric=e=>e==null||e.value===""?null:Number(e.value);
+const c=numeric(cpu),mu=numeric(memUsed),ml=numeric(memLimit),mp=numeric(memPct),cl=numeric(cpuLimit);
+const cpuIsPercent=cpu?.key.includes("percent")||cpu?.key.endsWith("pct");
+$("#deplexoCpu").textContent=c==null?"Unavailable":(cpuIsPercent?c:(c<=1?c*100:c)).toFixed(1)+"%";
+const memoryText=(entry,value)=>entry==null?"Unavailable":entry.key.includes("byte")?fmt(value):value.toFixed(1)+" MB";
+$("#deplexoRam").textContent=memoryText(memUsed,mu)+(mp!=null?" · "+mp.toFixed(1)+"%":"");
+$("#deplexoResourceLimit").textContent=[cl!=null?cl+" CPU":null,ml!=null?memoryText(memLimit,ml):null].filter(Boolean).join(" · ")||"See plan limits";
 $("#resourceStatus").textContent="Render: "+(R.scope||"process")+" sample · Deplexo: "+(L?"live-stats API":"waiting for live-stats API");
 }
 function renderStats(j){renderDeplexoAccount(j.deplexoAccount);renderResourceMetrics(j);const dl=j.delivery||{};if(dl.available){deliveryLast=dl;deliveryAt=Date.now()}else if(deliveryLast)j.delivery=Object.assign({},deliveryLast);stats=j;
