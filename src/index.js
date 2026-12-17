@@ -65,7 +65,10 @@ console.log(`[Startup] Audio delivery: ${delivery ? delivery.url : "this service
 const port = Number(process.env.PORT || 8787);
 
 // Listen first so Render's health check passes while Telegram connects.
-app.listen(port, () => console.log(`[HTTP Ready] Listening on port ${port}${openAccess ? " · open access" : ""}`));
+app.listen(port, () => {
+  console.log(`[HTTP Ready] Listening on port ${port}${openAccess ? " · open access" : ""}`);
+  app.locals.warmTelemetry?.().catch((e) => console.error("[Telemetry] startup sync failed", e.message));
+});
 source.start().then(() => {
   console.log("[Addon Ready] Telegram music source initialized");
   const host = publicUrl || "https://<your-service>.onrender.com";

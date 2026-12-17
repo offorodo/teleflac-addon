@@ -1,0 +1,740 @@
+{
+ "serviceId": "srv-dcf0cu5g1s2s7390ebi0",
+ "bandwidth": [
+  {
+   "labels": [
+    {
+     "field": "service",
+     "value": "srv-dcf0cu5g1s2s7390ebi0"
+    },
+    {
+     "field": "resource",
+     "value": "srv-dcf0cu5g1s2s7390ebi0"
+    }
+   ],
+   "unit": "mb",
+   "values": [
+    {
+     "timestamp": "2026-12-13T03:00:00Z",
+     "value": 52.112724
+    },
+    {
+     "timestamp": "2026-12-13T04:00:00Z",
+     "value": 53.558758
+    },
+    {
+     "timestamp": "2026-12-13T05:00:00Z",
+     "value": 75.05296
+    },
+    {
+     "timestamp": "2026-12-13T06:00:00Z",
+     "value": 0.16990376
+    },
+    {
+     "timestamp": "2026-12-13T07:00:00Z",
+     "value": 0.3536291
+    },
+    {
+     "timestamp": "2026-12-13T08:00:00Z",
+     "value": 165.23245
+    },
+    {
+     "timestamp": "2026-12-13T09:00:00Z",
+     "value": 0.019992828
+    },
+    {
+     "timestamp": "2026-12-13T12:00:00Z",
+     "value": 0.080758095
+    },
+    {
+     "timestamp": "2026-12-13T16:00:00Z",
+     "value": 12.117428
+    },
+    {
+     "timestamp": "2026-12-13T17:00:00Z",
+     "value": 0.018302917
+    },
+    {
+     "timestamp": "2026-12-14T03:00:00Z",
+     "value": 57.48774
+    },
+    {
+     "timestamp": "2026-12-14T04:00:00Z",
+     "value": 395.76254
+    },
+    {
+     "timestamp": "2026-12-14T05:00:00Z",
+     "value": 137.4368
+    },
+    {
+     "timestamp": "2026-12-14T06:00:00Z",
+     "value": 0.12876225
+    },
+    {
+     "timestamp": "2026-12-14T07:00:00Z",
+     "value": 12.177139
+    },
+    {
+     "timestamp": "2026-12-14T08:00:00Z",
+     "value": 185.64781
+    },
+    {
+     "timestamp": "2026-12-14T09:00:00Z",
+     "value": 78.12257
+    },
+    {
+     "timestamp": "2026-12-14T10:00:00Z",
+     "value": 26.618896
+    },
+    {
+     "timestamp": "2026-12-14T11:00:00Z",
+     "value": 9.533791
+    },
+    {
+     "timestamp": "2026-12-14T12:00:00Z",
+     "value": 8.929876
+    },
+    {
+     "timestamp": "2026-12-14T13:00:00Z",
+     "value": 91.59828
+    },
+    {
+     "timestamp": "2026-12-14T14:00:00Z",
+     "value": 9.28916
+    },
+    {
+     "timestamp": "2026-12-14T15:00:00Z",
+     "value": 9.805914
+    },
+    {
+     "timestamp": "2026-12-14T16:00:00Z",
+     "value": 80.72108
+    },
+    {
+     "timestamp": "2026-12-14T17:00:00Z",
+     "value": 168.90517
+    },
+    {
+     "timestamp": "2026-12-14T18:00:00Z",
+     "value": 48.240616
+    },
+    {
+     "timestamp": "2026-12-14T19:00:00Z",
+     "value": 48.270588
+    },
+    {
+     "timestamp": "2026-12-14T20:00:00Z",
+     "value": 48.24193
+    },
+    {
+     "timestamp": "2026-12-14T21:00:00Z",
+     "value": 48.23331
+    },
+    {
+     "timestamp": "2026-12-14T22:00:00Z",
+     "value": 48.240788
+    },
+    {
+     "timestamp": "2026-12-14T23:00:00Z",
+     "value": 48.24227
+    },
+    {
+     "timestamp": "2026-12-15T00:00:00Z",
+     "value": 48.23832
+    },
+    {
+     "timestamp": "2026-12-15T01:00:00Z",
+     "value": 48.35541
+    },
+    {
+     "timestamp": "2026-12-15T02:00:00Z",
+     "value": 120.65924
+    },
+    {
+     "timestamp": "2026-12-15T03:00:00Z",
+     "value": 84.16852
+    },
+    {
+     "timestamp": "2026-12-15T04:00:00Z",
+     "value": 48.264122
+    },
+    {
+     "timestamp": "2026-12-15T05:00:00Z",
+     "value": 97.27141
+    },
+    {
+     "timestamp": "2026-12-15T06:00:00Z",
+     "value": 48.24513
+    },
+    {
+     "timestamp": "2026-12-15T07:00:00Z",
+     "value": 48.23239
+    },
+    {
+     "timestamp": "2026-12-15T08:00:00Z",
+     "value": 66.00861
+    },
+    {
+     "timestamp": "2026-12-15T09:00:00Z",
+     "value": 48.160515
+    },
+    {
+     "timestamp": "2026-12-15T10:00:00Z",
+     "value": 48.266827
+    },
+    {
+     "timestamp": "2026-12-15T11:00:00Z",
+     "value": 48.25391
+    },
+    {
+     "timestamp": "2026-12-15T12:00:00Z",
+     "value": 48.23732
+    },
+    {
+     "timestamp": "2026-12-15T13:00:00Z",
+     "value": 48.240532
+    },
+    {
+     "timestamp": "2026-12-15T14:00:00Z",
+     "value": 48.25206
+    },
+    {
+     "timestamp": "2026-12-15T15:00:00Z",
+     "value": 48.236748
+    },
+    {
+     "timestamp": "2026-12-15T16:00:00Z",
+     "value": 48.237553
+    },
+    {
+     "timestamp": "2026-12-15T17:00:00Z",
+     "value": 48.237617
+    },
+    {
+     "timestamp": "2026-12-15T18:00:00Z",
+     "value": 48.261604
+    },
+    {
+     "timestamp": "2026-12-15T19:00:00Z",
+     "value": 48.248318
+    },
+    {
+     "timestamp": "2026-12-15T20:00:00Z",
+     "value": 48.251545
+    },
+    {
+     "timestamp": "2026-12-15T21:00:00Z",
+     "value": 48.24831
+    },
+    {
+     "timestamp": "2026-12-15T22:00:00Z",
+     "value": 48.263596
+    },
+    {
+     "timestamp": "2026-12-15T23:00:00Z",
+     "value": 48.25583
+    },
+    {
+     "timestamp": "2026-12-16T00:00:00Z",
+     "value": 48.234684
+    },
+    {
+     "timestamp": "2026-12-16T01:00:00Z",
+     "value": 48.248943
+    },
+    {
+     "timestamp": "2026-12-16T02:00:00Z",
+     "value": 48.60113
+    },
+    {
+     "timestamp": "2026-12-16T03:00:00Z",
+     "value": 49.739845
+    },
+    {
+     "timestamp": "2026-12-16T04:00:00Z",
+     "value": 49.37407
+    },
+    {
+     "timestamp": "2026-12-16T05:00:00Z",
+     "value": 58.93589
+    },
+    {
+     "timestamp": "2026-12-16T08:00:00Z",
+     "value": 99.13294
+    },
+    {
+     "timestamp": "2026-12-16T09:00:00Z",
+     "value": 232.44067
+    },
+    {
+     "timestamp": "2026-12-16T10:00:00Z",
+     "value": 24.051403
+    },
+    {
+     "timestamp": "2026-12-16T16:00:00Z",
+     "value": 45.121834
+    },
+    {
+     "timestamp": "2026-12-16T17:00:00Z",
+     "value": 24.82088
+    },
+    {
+     "timestamp": "2026-12-16T19:00:00Z",
+     "value": 24.051985
+    },
+    {
+     "timestamp": "2026-12-16T20:00:00Z",
+     "value": 0.007965088
+    },
+    {
+     "timestamp": "2026-12-17T01:00:00Z",
+     "value": 48.659634
+    },
+    {
+     "timestamp": "2026-12-17T02:00:00Z",
+     "value": 25.170418
+    },
+    {
+     "timestamp": "2026-12-17T03:00:00Z",
+     "value": 3.5243034
+    },
+    {
+     "timestamp": "2026-12-17T04:00:00Z",
+     "value": 2.3310537
+    },
+    {
+     "timestamp": "2026-12-17T05:00:00Z",
+     "value": 3.1458712
+    },
+    {
+     "timestamp": "2026-12-17T06:00:00Z",
+     "value": 6.261304
+    },
+    {
+     "timestamp": "2026-12-17T07:00:00Z",
+     "value": 6.359144
+    },
+    {
+     "timestamp": "2026-12-17T08:00:00Z",
+     "value": 1.2811775
+    },
+    {
+     "timestamp": "2026-12-17T09:00:00Z",
+     "value": 0.7140074
+    }
+   ]
+  }
+ ],
+ "cpu": [
+  {
+   "labels": [
+    {
+     "field": "instance",
+     "value": "srv-dcf0cu5g1s2s7390ebi0-sjx9f"
+    },
+    {
+     "field": "service",
+     "value": "srv-dcf0cu5g1s2s7390ebi0"
+    },
+    {
+     "field": "resource",
+     "value": "srv-dcf0cu5g1s2s7390ebi0"
+    }
+   ],
+   "unit": "cpu",
+   "values": [
+    {
+     "timestamp": "2026-12-17T09:33:00Z",
+     "value": 0.11944402
+    },
+    {
+     "timestamp": "2026-12-17T09:34:00Z",
+     "value": 0.077767335
+    },
+    {
+     "timestamp": "2026-12-17T09:35:00Z",
+     "value": 0.01468715
+    },
+    {
+     "timestamp": "2026-12-17T09:36:00Z",
+     "value": 0.013834633
+    },
+    {
+     "timestamp": "2026-12-17T09:37:00Z",
+     "value": 0.00070023333
+    },
+    {
+     "timestamp": "2026-12-17T09:38:00Z",
+     "value": 0.00037893333
+    },
+    {
+     "timestamp": "2026-12-17T09:39:00Z",
+     "value": 0.0004994833
+    },
+    {
+     "timestamp": "2026-12-17T09:40:00Z",
+     "value": 0.00049856666
+    }
+   ]
+  },
+  {
+   "labels": [
+    {
+     "field": "instance",
+     "value": "srv-dcf0cu5g1s2s7390ebi0-ff24g"
+    },
+    {
+     "field": "service",
+     "value": "srv-dcf0cu5g1s2s7390ebi0"
+    },
+    {
+     "field": "resource",
+     "value": "srv-dcf0cu5g1s2s7390ebi0"
+    }
+   ],
+   "unit": "cpu",
+   "values": [
+    {
+     "timestamp": "2026-12-17T09:25:00Z",
+     "value": 0.0022855666
+    },
+    {
+     "timestamp": "2026-12-17T09:26:00Z",
+     "value": 0.0019779333
+    },
+    {
+     "timestamp": "2026-12-17T09:27:00Z",
+     "value": 0.00464475
+    },
+    {
+     "timestamp": "2026-12-17T09:28:00Z",
+     "value": 0.0017107166
+    },
+    {
+     "timestamp": "2026-12-17T09:29:00Z",
+     "value": 0.0024663333
+    },
+    {
+     "timestamp": "2026-12-17T09:30:00Z",
+     "value": 0.00040868332
+    },
+    {
+     "timestamp": "2026-12-17T09:31:00Z",
+     "value": 0.0011160667
+    }
+   ]
+  }
+ ],
+ "cpu-limit": [
+  {
+   "labels": [
+    {
+     "field": "service",
+     "value": "srv-dcf0cu5g1s2s7390ebi0"
+    },
+    {
+     "field": "resource",
+     "value": "srv-dcf0cu5g1s2s7390ebi0"
+    },
+    {
+     "field": "instance",
+     "value": "srv-dcf0cu5g1s2s7390ebi0-sjx9f"
+    }
+   ],
+   "unit": "cpu",
+   "values": [
+    {
+     "timestamp": "2026-12-17T09:32:00Z",
+     "value": 0.15
+    },
+    {
+     "timestamp": "2026-12-17T09:33:00Z",
+     "value": 0.15
+    },
+    {
+     "timestamp": "2026-12-17T09:34:00Z",
+     "value": 0.15
+    },
+    {
+     "timestamp": "2026-12-17T09:35:00Z",
+     "value": 0.15
+    },
+    {
+     "timestamp": "2026-12-17T09:36:00Z",
+     "value": 0.15
+    },
+    {
+     "timestamp": "2026-12-17T09:37:00Z",
+     "value": 0.15
+    },
+    {
+     "timestamp": "2026-12-17T09:38:00Z",
+     "value": 0.15
+    },
+    {
+     "timestamp": "2026-12-17T09:39:00Z",
+     "value": 0.15
+    },
+    {
+     "timestamp": "2026-12-17T09:40:00Z",
+     "value": 0.15
+    }
+   ]
+  },
+  {
+   "labels": [
+    {
+     "field": "instance",
+     "value": "srv-dcf0cu5g1s2s7390ebi0-ff24g"
+    },
+    {
+     "field": "service",
+     "value": "srv-dcf0cu5g1s2s7390ebi0"
+    },
+    {
+     "field": "resource",
+     "value": "srv-dcf0cu5g1s2s7390ebi0"
+    }
+   ],
+   "unit": "cpu",
+   "values": [
+    {
+     "timestamp": "2026-12-17T09:25:00Z",
+     "value": 0.15
+    },
+    {
+     "timestamp": "2026-12-17T09:26:00Z",
+     "value": 0.15
+    },
+    {
+     "timestamp": "2026-12-17T09:27:00Z",
+     "value": 0.15
+    },
+    {
+     "timestamp": "2026-12-17T09:28:00Z",
+     "value": 0.15
+    },
+    {
+     "timestamp": "2026-12-17T09:29:00Z",
+     "value": 0.15
+    },
+    {
+     "timestamp": "2026-12-17T09:30:00Z",
+     "value": 0.15
+    },
+    {
+     "timestamp": "2026-12-17T09:31:00Z",
+     "value": 0.15
+    }
+   ]
+  }
+ ],
+ "memory": [
+  {
+   "labels": [
+    {
+     "field": "service",
+     "value": "srv-dcf0cu5g1s2s7390ebi0"
+    },
+    {
+     "field": "resource",
+     "value": "srv-dcf0cu5g1s2s7390ebi0"
+    },
+    {
+     "field": "instance",
+     "value": "srv-dcf0cu5g1s2s7390ebi0-ff24g"
+    }
+   ],
+   "unit": "bytes",
+   "values": [
+    {
+     "timestamp": "2026-12-17T09:25:00Z",
+     "value": 178704380
+    },
+    {
+     "timestamp": "2026-12-17T09:26:00Z",
+     "value": 180600830
+    },
+    {
+     "timestamp": "2026-12-17T09:27:00Z",
+     "value": 181841920
+    },
+    {
+     "timestamp": "2026-12-17T09:28:00Z",
+     "value": 182669310
+    },
+    {
+     "timestamp": "2026-12-17T09:29:00Z",
+     "value": 182771710
+    },
+    {
+     "timestamp": "2026-12-17T09:30:00Z",
+     "value": 182800380
+    },
+    {
+     "timestamp": "2026-12-17T09:31:00Z",
+     "value": 171667460
+    }
+   ]
+  },
+  {
+   "labels": [
+    {
+     "field": "instance",
+     "value": "srv-dcf0cu5g1s2s7390ebi0-sjx9f"
+    },
+    {
+     "field": "service",
+     "value": "srv-dcf0cu5g1s2s7390ebi0"
+    },
+    {
+     "field": "resource",
+     "value": "srv-dcf0cu5g1s2s7390ebi0"
+    }
+   ],
+   "unit": "bytes",
+   "values": [
+    {
+     "timestamp": "2026-12-17T09:32:00Z",
+     "value": 130662400
+    },
+    {
+     "timestamp": "2026-12-17T09:33:00Z",
+     "value": 151347200
+    },
+    {
+     "timestamp": "2026-12-17T09:34:00Z",
+     "value": 130428930
+    },
+    {
+     "timestamp": "2026-12-17T09:35:00Z",
+     "value": 197181440
+    },
+    {
+     "timestamp": "2026-12-17T09:36:00Z",
+     "value": 223227900
+    },
+    {
+     "timestamp": "2026-12-17T09:37:00Z",
+     "value": 223502340
+    },
+    {
+     "timestamp": "2026-12-17T09:38:00Z",
+     "value": 223502340
+    },
+    {
+     "timestamp": "2026-12-17T09:39:00Z",
+     "value": 223780860
+    },
+    {
+     "timestamp": "2026-12-17T09:40:00Z",
+     "value": 223641600
+    }
+   ]
+  }
+ ],
+ "memory-limit": [
+  {
+   "labels": [
+    {
+     "field": "instance",
+     "value": "srv-dcf0cu5g1s2s7390ebi0-sjx9f"
+    },
+    {
+     "field": "service",
+     "value": "srv-dcf0cu5g1s2s7390ebi0"
+    },
+    {
+     "field": "resource",
+     "value": "srv-dcf0cu5g1s2s7390ebi0"
+    }
+   ],
+   "unit": "bytes",
+   "values": [
+    {
+     "timestamp": "2026-12-17T09:32:00Z",
+     "value": 536870900
+    },
+    {
+     "timestamp": "2026-12-17T09:33:00Z",
+     "value": 536870900
+    },
+    {
+     "timestamp": "2026-12-17T09:34:00Z",
+     "value": 536870900
+    },
+    {
+     "timestamp": "2026-12-17T09:35:00Z",
+     "value": 536870900
+    },
+    {
+     "timestamp": "2026-12-17T09:36:00Z",
+     "value": 536870900
+    },
+    {
+     "timestamp": "2026-12-17T09:37:00Z",
+     "value": 536870900
+    },
+    {
+     "timestamp": "2026-12-17T09:38:00Z",
+     "value": 536870900
+    },
+    {
+     "timestamp": "2026-12-17T09:39:00Z",
+     "value": 536870900
+    },
+    {
+     "timestamp": "2026-12-17T09:40:00Z",
+     "value": 536870900
+    }
+   ]
+  },
+  {
+   "labels": [
+    {
+     "field": "instance",
+     "value": "srv-dcf0cu5g1s2s7390ebi0-ff24g"
+    },
+    {
+     "field": "service",
+     "value": "srv-dcf0cu5g1s2s7390ebi0"
+    },
+    {
+     "field": "resource",
+     "value": "srv-dcf0cu5g1s2s7390ebi0"
+    }
+   ],
+   "unit": "bytes",
+   "values": [
+    {
+     "timestamp": "2026-12-17T09:25:00Z",
+     "value": 536870900
+    },
+    {
+     "timestamp": "2026-12-17T09:26:00Z",
+     "value": 536870900
+    },
+    {
+     "timestamp": "2026-12-17T09:27:00Z",
+     "value": 536870900
+    },
+    {
+     "timestamp": "2026-12-17T09:28:00Z",
+     "value": 536870900
+    },
+    {
+     "timestamp": "2026-12-17T09:29:00Z",
+     "value": 536870900
+    },
+    {
+     "timestamp": "2026-12-17T09:30:00Z",
+     "value": 536870900
+    },
+    {
+     "timestamp": "2026-12-17T09:31:00Z",
+     "value": 536870900
+    }
+   ]
+  }
+ ]
+}

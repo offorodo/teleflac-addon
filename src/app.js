@@ -2,6 +2,7 @@ import express from "express";
 import { readFile } from "node:fs/promises";
 import { mediaAllowed, parseRange, safeEqual, signedQuery, formatInfo, formatBytes } from "./util.js";
 import { sealToken } from "./token.js";
+import { createSync, createRenderFetchers, createDeplexoFetchers, describeShape } from "./telemetry.js";
 
 const KNOWN_AUDIO_FORMATS = new Set(["flac","aac","wav","mp3","opus","m4a","ogg","wma","aif","aiff"]);
 const managerFormat = (rec) => {
@@ -20,7 +21,7 @@ const managerFormat = (rec) => {
  * secret set   -> routes live under /<secret>/...            (private link)
  * secret empty -> routes are open at /manifest.json, /search, /stream/:id   (OPEN_ACCESS=1)
  */
-export function createApp(source, { secret, mediaSecret, publicUrl, version = "1.0.0", delivery = null, deplexoApi = null }) {
+export function createApp(source, { secret, mediaSecret, publicUrl, version = "1.0.0", delivery = null, deplexoApi = null, telemetry: telemetryOptions = {} }) {
   // delivery = { url, key, ttl }: audio is served by another host and this process never sends audio bytes.
   const renderApiConfig = { token: (process.env.RENDER_API_KEY || "").trim(), serviceId: (process.env.RENDER_SERVICE_ID || "srv-dcf0cu5g1s2s7390ebi0").trim(), ownerId: (process.env.RENDER_OWNER_ID || "tea-dcdeinc9v7es73be6jgg").trim() };
   const deliveryUrl = (rec) => {
@@ -143,84 +144,49 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
       return { configured: true, available: false, error: error.name === "TimeoutError" ? "Delivery metrics timed out" : error.message };
     }
   };
-  // Account-level usage comes from Deplexo User API, not the delivery process counters.
-  const readDeplexoAccountUsage = async () => {
-    if (!deplexoApi?.token || !deplexoApi?.appId) return { configured: false, available: false };
-    const headers = { Authorization: `Bearer ${deplexoApi.token}`, Accept: "application/json" };
-    const baseUrl = "https://deplexo.com/user/api/v1";
-    const request = async (path) => {
-      const response = await fetch(baseUrl + path, { headers, signal: AbortSignal.timeout(5000) });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
-    };
-    const [usage, liveStats] = await Promise.allSettled([
-      request("/usage"),
-      request(`/apps/${encodeURIComponent(deplexoApi.appId)}/live-stats`)
-    ]);
-    const result = {
-      configured: true,
-      available: usage.status === "fulfilled" || liveStats.status === "fulfilled",
-      usage: usage.status === "fulfilled" ? usage.value : null,
-      liveStats: liveStats.status === "fulfilled" ? liveStats.value : null,
-      errors: {
-        usage: usage.status === "rejected" ? String(usage.reason?.message || usage.reason) : null,
-        liveStats: liveStats.status === "rejected" ? String(liveStats.reason?.message || liveStats.reason) : null
-      },
-      checkedAt: new Date().toISOString()
-    };
-    if (!result.available) result.error = result.errors.usage || result.errors.liveStats || "Deplexo usage unavailable";
-    return result;
+  // Provider-reported usage. Local audio counters are never an input to any of these (see src/telemetry.js).
+  const providerFetch = (...args) => (telemetryOptions.fetchImpl || globalThis.fetch)(...args);
+  const allowanceGb = Number(process.env.RENDER_BANDWIDTH_ALLOWANCE_GB);
+  const renderFetchers = createRenderFetchers({ token: renderApiConfig.token, serviceId: renderApiConfig.serviceId, allowanceBytes: (allowanceGb > 0 ? allowanceGb : 5) * 1e9, fetchImpl: providerFetch });
+  const loggedShapes = new Set();
+  const deplexoFetchers = createDeplexoFetchers({
+    token: deplexoApi?.token, appId: deplexoApi?.appId, fetchImpl: providerFetch,
+    onRaw: (name, raw) => {
+      if (!telemetryOptions.logResults || loggedShapes.has(name)) return;
+      loggedShapes.add(name);
+      console.log(`[Telemetry] Deplexo ${name} response fields · ${describeShape(raw).join(" | ")}`);
+    },
+  });
+  const renderConfigured = { configured: Boolean(renderApiConfig.token), notConfigured: "Set RENDER_API_KEY in Render environment variables" };
+  const deplexoConfigured = { configured: Boolean(deplexoApi?.token && deplexoApi?.appId), notConfigured: "Set DEPLEXO_TOKEN and DEPLEXO_APP_ID in Render environment variables" };
+  const syncs = {
+    render: {
+      bandwidth: createSync({ name: "render.bandwidth", ...renderConfigured, fetchFn: renderFetchers.bandwidth }),
+      resources: createSync({ name: "render.resources", ...renderConfigured, fetchFn: renderFetchers.resources }),
+    },
+    deplexo: {
+      usage: createSync({ name: "deplexo.usage", ...deplexoConfigured, fetchFn: deplexoFetchers.usage }),
+      live: createSync({ name: "deplexo.live", ...deplexoConfigured, fetchFn: deplexoFetchers.live }),
+    },
   };
-  const deplexoUsageCache = { value: null, checkedAt: 0, goodAt: 0 };
-  let deplexoUsageInflight = null;
-  const cachedDeplexoUsage = async () => {
-    if (!deplexoApi?.token || !deplexoApi?.appId) return { configured: false, available: false };
-    if (Date.now() - deplexoUsageCache.checkedAt > 60000 && !deplexoUsageInflight) {
-      deplexoUsageInflight = readDeplexoAccountUsage().then((value) => {
-        deplexoUsageCache.checkedAt = Date.now();
-        if (value.available || !deplexoUsageCache.value) { deplexoUsageCache.value = value; deplexoUsageCache.goodAt = Date.now(); }
-      }).finally(() => { deplexoUsageInflight = null; });
-    }
-    if (deplexoUsageInflight) await Promise.race([deplexoUsageInflight, new Promise((resolve) => setTimeout(resolve, deplexoUsageCache.value ? 150 : 900))]);
-    return deplexoUsageCache.value ? { ...deplexoUsageCache.value, ageMs: Date.now() - deplexoUsageCache.goodAt } : { configured: true, available: false, pending: Boolean(deplexoUsageInflight) };
+  const readTelemetry = async (force) => {
+    const out = { render: {}, deplexo: {} };
+    await Promise.all(Object.entries(syncs).flatMap(([provider, group]) => Object.entries(group).map(async ([key, sync]) => {
+      out[provider][key] = await sync.read({ force, waitMs: 900 });
+    })));
+    return out;
   };
-  const renderBandwidthCache = { value: null, checkedAt: 0, goodAt: 0 };
-  let renderBandwidthInflight = null;
-  const readRenderMonthlyBandwidth = async () => {
-    if (!renderApiConfig.token) return { configured: false, available: false };
-    const now = new Date();
-    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const params = new URLSearchParams({ startTime: start.toISOString(), endTime: now.toISOString(), resource: renderApiConfig.serviceId, resolution: "3600" });
-    try {
-      const response = await fetch("https://api.render.com/v1/metrics/bandwidth?" + params.toString(), {
-        headers: { Authorization: "Bearer " + renderApiConfig.token, Accept: "application/json" },
-        signal: AbortSignal.timeout(6500)
-      });
-      if (!response.ok) throw new Error("HTTP " + response.status);
-      const body = await response.json();
-      const series = Array.isArray(body) ? body : body?.metrics || body?.data || [];
-      let bytes = 0, points = 0;
-      for (const item of series) {
-        if (item?.type && item.type !== "bandwidth_usage") continue;
-        const unit = String(item.unit || item.data?.[0]?.unit || "").toLowerCase();
-        const factor = unit === "bytes" || unit === "byte" || unit === "b" ? 1 : unit === "gb" || unit === "gib" ? (unit === "gib" ? 1024 ** 3 : 1000 ** 3) : unit === "kb" ? 1000 : unit === "kib" ? 1024 : unit === "gb" ? 1000 ** 3 : 1000 ** 2;
-        const rows = item.values || (item.data || []).flatMap((entry) => entry.values || []);
-        for (const point of rows) { const value = Number(point.value); if (Number.isFinite(value) && value > 0) { bytes += value * factor; points++; } }
-      }
-      return { configured: true, available: points > 0, bytes, points, startTime: start.toISOString(), endTime: now.toISOString(), source: "Render bandwidth metrics API" };
-    } catch (error) {
-      return { configured: true, available: false, error: error.name === "TimeoutError" ? "Render bandwidth metrics timed out" : error.message };
+  // Called once at startup so the deploy logs show whether each provider sync works.
+  app.locals.warmTelemetry = async () => {
+    telemetryOptions = { ...telemetryOptions, logResults: true };
+    for (const sync of Object.values(syncs).flatMap((g) => Object.values(g))) {
+      await sync.refresh();
+      const snap = sync.snapshot(), v = snap.value;
+      let detail = snap.error ? `${snap.error.code}: ${snap.error.message}` : "";
+      if (v && sync.name === "render.bandwidth") detail = `${(v.bytes / 1e6).toFixed(2)} MB since ${v.firstPointAt} (${v.points} samples)`;
+      if (v && sync.name === "render.resources") detail = ["cpu", "memory"].map((k) => v[k] ? `${k} ${v[k].used} / ${v[k].limit}` : `${k} unavailable`).join(" · ");
+      console.log(`[Telemetry] ${sync.name} · ${snap.status}${detail ? " · " + detail : ""}`);
     }
-  };
-  const cachedRenderBandwidth = async () => {
-    if (Date.now() - renderBandwidthCache.checkedAt > 60000 && !renderBandwidthInflight) {
-      renderBandwidthInflight = readRenderMonthlyBandwidth().then((value) => {
-        renderBandwidthCache.checkedAt = Date.now();
-        if (value.available || !renderBandwidthCache.value) { renderBandwidthCache.value = value; renderBandwidthCache.goodAt = Date.now(); }
-      }).finally(() => { renderBandwidthInflight = null; });
-    }
-    if (renderBandwidthInflight) await Promise.race([renderBandwidthInflight, new Promise((resolve) => setTimeout(resolve, renderBandwidthCache.value ? 150 : 400))]);
-    return renderBandwidthCache.value ? { ...renderBandwidthCache.value, ageMs: Date.now() - renderBandwidthCache.goodAt } : { configured: Boolean(renderApiConfig.token), available: false, pending: Boolean(renderBandwidthInflight) };
   };
   const deliveryCache = { value: null, checkedAt: 0, goodAt: 0 };
   let deliveryInflight = null;
@@ -700,7 +666,11 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
         res.status(502).json({ error: error.name === "TimeoutError" ? "Render deployment request timed out. Check Deployments & Logs before retrying." : "Could not reach Render API: " + error.message });
       }
     });
-    app.get("/:secret/admin/stats", guard, async (_req, res) => {
+    app.get("/:secret/admin/telemetry/raw", guard, async (_req, res) => {
+      if (!deplexoConfigured.configured) return res.status(503).json({ error: deplexoConfigured.notConfigured });
+      res.set("Cache-Control", "no-store").json({ deplexo: await deplexoFetchers.probe() });
+    });
+    app.get("/:secret/admin/stats", guard, async (req, res) => {
       try {
         const { songCounts, channelBytes } = peerTotals();
         const channels = source.listChannels().map(channel => ({
@@ -708,6 +678,8 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
           songs: songCounts.get(String(channel.peerId)) || 0,
           bytes: channelBytes.get(String(channel.peerId)) || 0
         }));
+        const [deliveryStats, telemetry, localProcess] = await Promise.all([cachedDeliveryStats(), readTelemetry(req.query.refresh === "1"), runtimeResources()]);
+        const count = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
         res.set("Cache-Control", "no-store").json({
           indexedSongs: source.size, indexedBytes: source.totalBytes || 0, channels,
           ready: source.ready, telegramConnected: Boolean(source.client?.connected),
@@ -720,10 +692,10 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
           snapshotRestored: Boolean(source.snapshotRestored),
           snapshotImportBytes: Number(source.snapshotImportBytes) || 0,
           indexSource: source.snapshotRestored ? "Saved Messages export" : "local cache/current index",
-          delivery: await cachedDeliveryStats(),
-          deplexoAccount: await cachedDeplexoUsage(),
-          renderResources: await runtimeResources(),
-          renderBandwidth: await cachedRenderBandwidth()
+          delivery: deliveryStats,
+          telemetry,
+          audio: { scope: "local", sinceRestart: true, renderBytes: traffic.bytesServed, deplexoBytes: count(deliveryStats.totals?.bytesOut), activeStreams: count(deliveryStats.streams?.active) },
+          renderResources: localProcess, localProcess
         });
       } catch (e) {
         log("manager_stats_failed", { error: e.message }, true);
@@ -979,12 +951,13 @@ button.quiet,.quiet{background:transparent!important;border-color:transparent!im
 <div class="card kpi"><div class="kpihead"><span class="kicker">Songs streamed</span><i class="chip c4">▶</i></div><div id="played" class="metric">—</div><div class="hint">Unique songs fully delivered</div></div>
 </div>
 <div class="split2 section">
-<div class="card panel"><div class="sectionhead"><div><strong>Streaming &amp; bandwidth</strong><p class="sub">Audio is delivered straight to your player by Deplexo</p></div></div>
+<div class="card panel"><div class="sectionhead"><div><strong>Audio delivery · local counters</strong><p class="sub">Audio is delivered straight to your player by Deplexo</p></div></div>
 <div class="bigfig"><div class="kicker">Total audio transferred</div><div id="totalAudioBytes" class="metric skel">—</div><div class="hint">Audio bytes delivered by each service since its last restart. These live counters are not the providers’ authoritative monthly billing meters.</div></div>
-<div class="mini"><div><span>Streamed by Deplexo</span><strong id="deliveryBytes" class="skel">—</strong></div><div><span>Served directly by Render</span><strong id="sent">—</strong></div><div><span>Streams · done / started</span><strong id="streams">—</strong></div><div><span>Deplexo streams</span><strong id="deliveryStreams" class="skel">—</strong></div><div><span>Deplexo bandwidth · 100 GB / month</span><strong id="deplexoBandwidthPercent">—</strong><small id="deplexoBandwidthUsed">— / 100 GB</small></div><div><span>Render bandwidth · 5 GB / month</span><strong id="renderBandwidthPercent">—</strong><small id="renderBandwidthUsed">— / 5 GB</small></div></div></div>
+<div class="mini"><div><span>Streamed by Deplexo</span><strong id="deliveryBytes" class="skel">—</strong></div><div><span>Served directly by Render</span><strong id="sent">—</strong></div><div><span>Streams · done / started</span><strong id="streams">—</strong></div><div><span>Deplexo streams</span><strong id="deliveryStreams" class="skel">—</strong></div><div><span>Active streams</span><strong id="activeStreams">—</strong></div></div></div>
 <div class="card panel"><div class="sectionhead"><div><strong>Service &amp; storage</strong><p class="sub">Health of this Render service</p></div><span id="backup" class="pill">Checking…</span></div>
 <div class="row"><span class="muted">Telegram connection</span><strong id="telegram">—</strong></div><div class="row"><span class="muted">Service uptime</span><strong id="uptime">—</strong></div><div class="row"><span class="muted">Search requests</span><strong id="searches">—</strong></div><div class="row"><span class="muted">Indexed source size</span><strong id="storageAudio">—</strong></div><div class="row"><span class="muted">Index records</span><strong id="storageRecords">—</strong></div><div class="row"><span class="muted">Saved Messages snapshot</span><strong id="snapshot">—</strong></div><p class="hint">The snapshot is the durable recovery copy for Render Free restarts.</p></div>
 </div>
+<div class="card panel section"><div class="sectionhead"><div><strong>Provider monthly bandwidth</strong><p class="sub">Reported by the Render and Deplexo APIs. Local audio counters are not used here.</p></div><span class="pill">Provider data</span></div><div class="mini"><div><span>Render · this service</span><strong id="renderBandwidthPercent">—</strong><small id="renderBandwidthUsed">—</small><small id="renderBandwidthStatus" style="display:block">Waiting for Render…</small></div><div><span>Deplexo · account</span><strong id="deplexoBandwidthPercent">—</strong><small id="deplexoBandwidthUsed">—</small><small id="deplexoBandwidthStatus" style="display:block">Waiting for Deplexo…</small></div></div></div>
 <div class="card scan section"><div class="split"><strong>Indexing progress</strong><strong id="scanPercent" class="metric" style="font-size:19px">—</strong></div><div class="track"><div id="scanBar" class="bar"></div></div><div class="scanmeta"><span id="scanMessage">Waiting for scan status…</span><span id="scanDetail"></span></div></div>
 <div class="card section"><div class="sectionhead"><strong>Recent activity</strong><button class="quiet" data-goto="activity">View all →</button></div><div id="recent" class="activity muted">No activity yet.</div></div></section>
 <section id="sources" class="view"><div class="sectionhead"><div><strong>Telegram sources</strong><p class="sub">Add or remove channels and groups included in your library.</p></div><button id="sourceRefresh" class="quiet">↻ Refresh list</button></div><div class="card formcard"><strong>Add a source</strong><p class="sub">Your Telegram account must already have access to the source.</p><form id="add"><label class="label" for="channel">Channel ID, @username or t.me link</label><input class="input" id="channel" placeholder="-1001234567890 or @username" maxlength="200" required><label class="label">Initial indexing mode</label><label class="choice"><input type="radio" name="initialMode" value="all" checked><span><b>Index all audio</b><small>Keep every valid audio post on the first scan.</small></span></label><label class="choice"><input type="radio" name="initialMode" value="popular"><span><b>One-time popularity filter</b><small>Keep songs with more than 5 reactions OR views above channel average. Future uploads are always indexed without filters.</small></span></label><div class="split" style="margin-top:12px"><span class="hint">The initial scan starts automatically.</span><button id="submit" class="primary">＋ Add source</button></div></form><div id="addStatus" class="status" role="status"></div></div><div class="sectionhead section"><div><strong>Configured sources <span id="sourceLabel" class="muted"></span></strong><p class="sub">Song counts are shown separately for each channel.</p></div></div><div class="toolbar"><input id="sourceSearch" class="input search" placeholder="Search source name or ID…"><select id="sourceSort" class="input" style="width:auto"><option value="songs">Most songs</option><option value="name">Name A–Z</option></select></div><div id="channels" class="channels section"><div class="empty">Loading sources…</div></div><div class="note">Removing a source deletes its indexed songs and checkpoint. Copies from other channels remain.</div></section>
@@ -998,9 +971,9 @@ button.quiet,.quiet{background:transparent!important;border-color:transparent!im
 <div class="sectionhead section"><button id="songPrev" class="quiet">← Previous</button><span id="songPage" class="muted">Page 1</span><button id="songNext" class="quiet">Next →</button></div>
 <div id="songStatus" class="status" role="status"></div>
 </div></section>
-<section id="deployments" class="view"><div class="sectionhead"><div><strong>Deployment monitor</strong><p class="sub">Build and runtime output from both hosting services. Refreshes every 7 seconds while this tab is open.</p></div><div class="toolbar"><button id="deployRender" class="primary">↻ Deploy latest Render commit</button><button id="deploymentRefresh" class="quiet">↻ Refresh logs</button></div></div><div class="card panel section"><div class="sectionhead"><div><strong>Live resource usage</strong><p class="sub">CPU and RAM samples for the two running containers.</p></div><span class="pill">Live</span></div><div class="split2"><div><strong>Render · Controller</strong><div class="mini"><div><span>CPU</span><strong id="renderCpu">—</strong><small id="renderCpuDetail">of container limit</small></div><div><span>RAM</span><strong id="renderRam">—</strong><small id="renderRamDetail">— / — MB</small></div></div></div><div><strong>Deplexo · Audio delivery</strong><div class="mini"><div><span>CPU</span><strong id="deplexoCpu">—</strong><small id="deplexoCpuDetail">of container limit</small></div><div><span>RAM</span><strong id="deplexoRam">—</strong><small id="deplexoRamDetail">— / — MB</small></div></div></div></div><p class="hint" id="resourceStatus">Waiting for live resource metrics…</p></div><div class="deploygrid"><div class="card deploypanel"><div class="sectionhead"><div><strong>Render · Controller</strong><div id="renderDeployStatus" class="deploystatus">Waiting for API</div></div><span class="pill">Render</span></div><div id="renderDeployMeta" class="deploymeta">Latest deployment and commit details</div><pre id="renderDeployLogs" class="logbox">Waiting for Render logs…</pre></div><div class="card deploypanel"><div class="sectionhead"><div><strong>Deplexo · Audio delivery</strong><div id="deplexoDeployStatus" class="deploystatus">Waiting for API</div></div><span class="pill">Deplexo</span></div><div id="deplexoDeployMeta" class="deploymeta">Latest deployment and commit details</div><pre id="deplexoDeployLogs" class="logbox">Waiting for Deplexo logs…</pre></div></div><p id="deploymentHelp" class="hint section">The Render button queues the latest commit on Render’s connected branch without clearing build cache. Confirm before deploying. Deplexo is monitored here but is not redeployed from this dashboard. Credentials stay server-side.</p></section>
+<section id="deployments" class="view"><div class="sectionhead"><div><strong>Deployment monitor</strong><p class="sub">Build and runtime output from both hosting services. Refreshes every 7 seconds while this tab is open.</p></div><div class="toolbar"><button id="deployRender" class="primary">↻ Deploy latest Render commit</button><button id="deploymentRefresh" class="quiet">↻ Refresh logs</button></div></div><div class="card panel section"><div class="sectionhead"><div><strong>Live resource usage</strong><p class="sub">CPU and RAM as reported by the Render and Deplexo APIs.</p></div><span class="pill">Live</span></div><div class="split2"><div><strong>Render · Controller</strong><div class="mini"><div><span>CPU</span><strong id="renderCpu">—</strong><small id="renderCpuDetail">of container limit</small></div><div><span>RAM</span><strong id="renderRam">—</strong><small id="renderRamDetail">— / — MB</small></div></div></div><div><strong>Deplexo · Audio delivery</strong><div class="mini"><div><span>CPU</span><strong id="deplexoCpu">—</strong><small id="deplexoCpuDetail">of container limit</small></div><div><span>RAM</span><strong id="deplexoRam">—</strong><small id="deplexoRamDetail">— / — MB</small></div></div></div></div><p class="hint" id="resourceStatus">Waiting for live resource metrics…</p></div><div class="deploygrid"><div class="card deploypanel"><div class="sectionhead"><div><strong>Render · Controller</strong><div id="renderDeployStatus" class="deploystatus">Waiting for API</div></div><span class="pill">Render</span></div><div id="renderDeployMeta" class="deploymeta">Latest deployment and commit details</div><pre id="renderDeployLogs" class="logbox">Waiting for Render logs…</pre></div><div class="card deploypanel"><div class="sectionhead"><div><strong>Deplexo · Audio delivery</strong><div id="deplexoDeployStatus" class="deploystatus">Waiting for API</div></div><span class="pill">Deplexo</span></div><div id="deplexoDeployMeta" class="deploymeta">Latest deployment and commit details</div><pre id="deplexoDeployLogs" class="logbox">Waiting for Deplexo logs…</pre></div></div><p id="deploymentHelp" class="hint section">The Render button queues the latest commit on Render’s connected branch without clearing build cache. Confirm before deploying. Deplexo is monitored here but is not redeployed from this dashboard. Credentials stay server-side.</p></section>
 <section id="activity" class="view"><div class="sectionhead"><div><strong>Activity & diagnostics</strong><p class="sub">Search, playback and service status during this process uptime.</p></div><button id="activityRefresh" class="quiet">↻ Refresh</button></div><div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="card"><div class="kicker">Successful streams</div><div id="completed" class="metric">—</div></div><div class="card"><div class="kicker">Interrupted streams</div><div id="interrupted" class="metric">—</div></div><div class="card"><div class="kicker">Indexing state</div><div id="indexState" class="metric" style="font-size:18px">—</div></div></div><div class="card section"><div class="sectionhead"><strong>Recent events</strong><span class="hint">Auto-refreshes every 7 seconds · includes Deplexo deliveries</span></div><div id="allActivity" class="activity"></div></div><div class="card section"><strong>Diagnostics</strong><div class="row"><span class="muted">Telegram connection</span><strong id="diagTelegram">—</strong></div><div class="row"><span class="muted">Index ready</span><strong id="diagReady">—</strong></div><div class="row"><span class="muted">Remote snapshot</span><strong id="diagSnapshot">—</strong></div><div class="row"><span class="muted">Process uptime</span><strong id="diagUptime">—</strong></div><div class="row"><span class="muted">Deplexo delivery</span><strong id="diagDeplexo">—</strong></div><div class="row"><span class="muted">Deplexo streams now</span><strong id="diagDeplexoStreams">—</strong></div><div class="row"><span class="muted">Failed / busy-rejected streams</span><strong id="diagDeplexoFail">—</strong></div><div class="row"><span class="muted">Deplexo uptime · memory</span><strong id="diagDeplexoUp">—</strong></div><p class="hint">Export report downloads stats and recent events only. It never includes your Telegram session or manager secret.</p></div></section>
-<section id="settings" class="view"><div class="sectionhead"><div><strong>Usage settings</strong><p class="sub">Estimate remaining bandwidth against a monthly allowance you enter.</p></div></div><div class="card formcard"><strong>Bandwidth planning</strong><label class="label" for="budget">Deplexo monthly transfer allowance (GB)</label><div class="toolbar"><input id="budget" class="input budget" type="number" min="0.1" step="0.1" placeholder="e.g. 100"><button id="saveBudget" class="primary">Save allowance</button></div><div class="section split"><span class="muted">Estimated remaining</span><strong id="remaining">Not configured</strong></div><div class="track"><div id="budgetBar" class="bar"></div></div><p id="budgetNote" class="hint">Enter your monthly allowance to see an estimate.</p><div class="note">Deplexo Free includes 100 GB/month shared across your Deplexo account; Render Hobby includes 5 GB/month shared across your Render workspace. Deplexo bandwidth uses the account-level monthly usage API when available; Render bandwidth is the service process counter since restart because Render does not expose a monthly workspace meter through this service API. CPU and RAM use each container’s live usage and detected limits.</div></div><div class="card section"><strong>Indexing behavior</strong><div class="row"><span class="muted">Scheduled scans</span><strong>Incremental</strong></div><div class="row"><span class="muted">New audio uploads</span><strong>All valid audio included</strong></div><div class="row"><span class="muted">Popularity filter</span><strong>Initial scan only</strong></div><div class="row"><span class="muted">Recovery snapshot</span><strong>Telegram Saved Messages</strong></div><p class="hint">Manual scan checks for new posts; it does not intentionally rebuild or clear the existing index.</p></div></section><footer class="footer">TeleFLAC · Private manager · Process-local counters reset after restart</footer></main>
+<section id="settings" class="view"><div class="sectionhead"><div><strong>Usage settings</strong><p class="sub">Compare provider-reported Deplexo usage against a monthly allowance you enter.</p></div></div><div class="card formcard"><strong>Bandwidth planning</strong><label class="label" for="budget">Deplexo monthly transfer allowance (GB)</label><div class="toolbar"><input id="budget" class="input budget" type="number" min="0.1" step="0.1" placeholder="e.g. 100"><button id="saveBudget" class="primary">Save allowance</button></div><div class="section split"><span class="muted">Remaining</span><strong id="remaining">Not configured</strong></div><div class="track"><div id="budgetBar" class="bar"></div></div><p id="budgetNote" class="hint">Enter your monthly allowance to see an estimate.</p><div class="note">Deplexo Free includes 100 GB/month shared across your Deplexo account; Render Hobby includes 5 GB/month shared across your Render workspace. Deplexo bandwidth comes only from its account usage API. Render bandwidth comes from Render’s metrics API for this service only; it is not the workspace billing meter. A value that cannot be read is shown as Unavailable.</div></div><div class="card section"><strong>Indexing behavior</strong><div class="row"><span class="muted">Scheduled scans</span><strong>Incremental</strong></div><div class="row"><span class="muted">New audio uploads</span><strong>All valid audio included</strong></div><div class="row"><span class="muted">Popularity filter</span><strong>Initial scan only</strong></div><div class="row"><span class="muted">Recovery snapshot</span><strong>Telegram Saved Messages</strong></div><p class="hint">Manual scan checks for new posts; it does not intentionally rebuild or clear the existing index.</p></div></section><footer class="footer">TeleFLAC · Private manager · Process-local counters reset after restart</footer></main>
 <style>
 .skel{color:transparent!important;border-radius:9px;background:linear-gradient(90deg,#ececf0 25%,#f7f7fa 50%,#ececf0 75%);background-size:200% 100%;animation:skel 1.3s ease-in-out infinite;user-select:none}
 .metric.skel{width:7ch;max-width:100%;height:1.15em;overflow:hidden}
@@ -1104,7 +1077,7 @@ $("#deleteSelected").onclick=async()=>{const ids=[...selectedSongs];if(!ids.leng
 $("#deleteFormat").onclick=async()=>{const f=$("#songFormat").value;if(f==="all")return $("#songStatus").textContent="Choose one specific audio format first.";if(!confirm("Delete every indexed "+f.toUpperCase()+" entry from all sources? Telegram files will NOT be deleted."))return;try{const out=await api("songs",{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({format:f})});selectedSongs.clear();$("#songStatus").textContent="Deleted "+num(out.removed)+" "+f.toUpperCase()+" index entries. Telegram files are untouched.";await loadSongs();await refresh()}catch(e){$("#songStatus").textContent=e.message}};
 $("#reindexSelected").onclick=async()=>{const ids=[...selectedSongs];if(!ids.length)return $("#songStatus").textContent="Select songs to re-index.";if(ids.length>500)return $("#songStatus").textContent="Select at most 500 songs per re-index operation.";try{const out=await api("songs/reindex",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({ids})});$("#songStatus").textContent="Re-indexed "+num(out.indexed)+" songs; "+num(out.missing)+" unavailable.";await loadSongs();await refresh()}catch(e){$("#songStatus").textContent=e.message}};
 $("#exportSongsJson").onclick=async()=>{try{const params=new URLSearchParams({q:$("#songSearch").value,format:$("#songFormat").value,source:$("#songSource").value,sort:$("#songSort").value,minSize:String((Number($("#minSize").value)||0)*1024*1024),maxSize:String((Number($("#maxSize").value)||0)*1024*1024),minDuration:$("#minDuration").value,maxDuration:$("#maxDuration").value,page:"1",limit:"100"});let j=await api("songs?"+params);const all=[...j.songs];for(let p=2;p<=j.pages;p++){params.set("page",String(p));j=await api("songs?"+params);all.push(...j.songs)}const blob=new Blob([JSON.stringify({exportedAt:new Date().toISOString(),total:all.length,songs:all},null,2)],{type:"application/json"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="teleflac-library.json";a.click();URL.revokeObjectURL(url);$("#songStatus").textContent="Exported "+num(all.length)+" songs as JSON."}catch(e){$("#songStatus").textContent="JSON export failed: "+e.message}};$("#exportSongs").onclick=async()=>{try{const params=new URLSearchParams({q:$("#songSearch").value,format:$("#songFormat").value,source:$("#songSource").value,sort:$("#songSort").value,minSize:String((Number($("#minSize").value)||0)*1024*1024),maxSize:String((Number($("#maxSize").value)||0)*1024*1024),minDuration:$("#minDuration").value,maxDuration:$("#maxDuration").value,page:"1",limit:"100"});const all=[];let j=await api("songs?"+params);all.push(...j.songs);for(let p=2;p<=j.pages;p++){params.set("page",String(p));j=await api("songs?"+params);all.push(...j.songs)}const cols=["title","artist","album","format","size","duration","source","peerId","msgId","date","id","fileName"];const csv=[cols.join(","),...all.map(x=>cols.map(k=>'"'+String(x[k]??"").replace(/"/g,'""')+'"').join(","))].join("\\n");const url=URL.createObjectURL(new Blob([csv],{type:"text/csv"})),a=document.createElement("a");a.href=url;a.download="teleflac-library.csv";a.click();URL.revokeObjectURL(url)}catch(e){$("#songStatus").textContent=e.message}};
-function budgetUpdate(){if(!stats)return;const gb=Number($("#budget").value),used=Number(stats.delivery?.totals?.bytesOut)||0,rem=gb>0?Math.max(0,gb*1024**3-used):null;$("#remaining").textContent=rem===null?"Not configured":fmt(rem)+" estimated";$("#budgetNote").textContent=rem===null?"Set the Deplexo monthly transfer allowance to calculate an estimate.":"Based on "+gb+" GB minus "+fmt(used)+" reported by Deplexo since its last restart. This is not a billing meter.";$("#budgetBar").style.width=gb>0?Math.min(100,used/(gb*1024**3)*100)+"%":"0%";$("#budgetBar").style.background=gb>0&&used/(gb*1024**3)>.85?"#f6c66b":""}
+function budgetUpdate(){if(!stats)return;const gb=Number($("#budget").value),u=stats.telemetry?.deplexo?.usage,used=u?.value?.bandwidthUsedBytes,ok=gb>0&&typeof used==="number";$("#remaining").textContent=!(gb>0)?"Not configured":ok?fmt(Math.max(0,gb*1024**3-used))+(u.status==="stale"?" · STALE":""):"Unavailable";$("#budgetNote").textContent=!(gb>0)?"Set the Deplexo monthly transfer allowance.":ok?"Based on "+gb+" GB minus "+fmt(used)+" reported by the Deplexo account API.":"Deplexo account usage is unavailable"+(u?.error?.message?": "+u.error.message:".");$("#budgetBar").style.width=ok?Math.min(100,used/(gb*1024**3)*100)+"%":"0%";$("#budgetBar").style.background=ok&&used/(gb*1024**3)>.85?"#f6c66b":""}
 let deliveryLast=null,deliveryAt=0;const pageStart=Date.now(),reduceMotion=!!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches);
 /* Shows render(values) in el, counting smoothly from what is on screen to the new values. */
 function tween(el,target,render,ms){
@@ -1150,129 +1123,48 @@ set("#diagDeplexo",(D.ready===false?"Starting":"Ready")+((D.ageMs||0)>20000?" ·
 set("#diagDeplexoStreams",num(S.active)+" active · "+num(S.queued)+" queued · max "+num(S.max));
 set("#diagDeplexoFail",num(T.failed)+" failed · "+num(T.rejectedBusy)+" busy-rejected");
 set("#diagDeplexoUp",dur((Number(D.uptimeSec)||0)*1000)+(D.memory?.rssMB?" · "+D.memory.rssMB+" MB":""))}
-function renderDeplexoAccount(A){
-const bytesEl=$("#accountBandwidth"),statusEl=$("#accountUsageStatus");
-if(bytesEl)bytesEl.textContent="100 GB / month";
-if(!statusEl)return;
-if(!A||A.configured===false){statusEl.textContent="Shared Deplexo account allowance";return}
-if(!A.available){statusEl.textContent="Provider usage API unavailable; audio counter shown separately";return}
-const roots=[A.usage].filter(Boolean),entries=[];
-const walk=(value,path="",depth=0)=>{
-if(depth>8||value==null)return;
-if(Array.isArray(value)){value.slice(0,50).forEach((v,i)=>walk(v,path+"["+i+"]",depth+1));return}
-if(typeof value!=="object")return;
-for(const [key,v] of Object.entries(value)){
-const p=path?path+"."+key:key;
-if(v&&typeof v==="object"){walk(v,p,depth+1);continue}
-if(typeof v!=="number"&&typeof v!=="string")continue;
-if(!/(bandwidth|transfer|egress|traffic|network|outbound|bytes|quota|allowance)/i.test(p))continue;
-entries.push({path:p,key:String(key).toLowerCase(),value:v});
+function tsAgo(iso){return iso?dur(Math.max(0,Date.now()-Date.parse(iso)))+" ago":"never"}
+function tsState(s){
+ if(!s)return "Unavailable: no telemetry received";
+ const e=s.error&&s.error.message;
+ if(s.status==="ok")return "Current · last successful sync "+tsAgo(s.lastSuccessAt);
+ if(s.status==="stale")return "STALE · last successful sync "+tsAgo(s.lastSuccessAt)+(e?" · latest sync failed: "+e:"");
+ if(s.status==="pending")return "Syncing… · last successful sync: never";
+ return "Unavailable: "+(e||"no data")+" · last successful sync: never";
 }
-};
-roots.forEach((v,i)=>walk(v,i===0?"usage":"liveStats"));
-const label=e=>/(remaining|available)/i.test(e.path)?"remaining":/(limit|quota|allowance|included|cap)/i.test(e.path)?"limit":/(used|consumed|usage|total|egress|outbound)/i.test(e.path)?"used":"other";
-const display=e=>{
-const n=Number(e.value),p=e.path.toLowerCase();
-if(typeof e.value==="string"&&!Number.isFinite(n))return e.value;
-if(/bytes|_b$|byte/i.test(p))return fmt(n);
-if(/terabytes|\btb\b/i.test(p))return n+" TB";
-if(/gigabytes|\bgb\b/i.test(p))return n+" GB";
-if(/megabytes|\bmb\b/i.test(p))return n+" MB";
-return String(e.value);
-};
-const chosen=[];
-for(const kind of ["used","limit","remaining"]){const item=entries.find(e=>label(e)===kind);if(item)chosen.push((kind==="used"?"Used":kind==="limit"?"Limit":"Remaining")+" "+display(item))}
-bytesEl.textContent=chosen.length?chosen.join(" · "):"Usage data received";
-statusEl.title=JSON.stringify({usage:A.usage,liveStats:A.liveStats}).slice(0,4000);
-const age=Number(A.ageMs)||0;
-statusEl.textContent="Provider usage API connected"+(age?" · updated "+dur(age)+" ago":"")+(chosen.length?"":" · monthly bandwidth field not exposed; using plan allowance above");
-}
-function metricEntry(root,keys){
-const wanted=new Set(keys.map(k=>k.toLowerCase().replace(/[^a-z0-9]/g,"")));
-let found=null;
-const walk=(v,d=0)=>{if(found!==null||d>7||v==null)return;if(Array.isArray(v)){for(const x of v)walk(x,d+1);return}if(typeof v!=="object")return;for(const [k,x] of Object.entries(v)){const n=k.toLowerCase().replace(/[^a-z0-9]/g,"");if(wanted.has(n)&&(typeof x==="number"||typeof x==="string")){found={key:n,value:x};return}}for(const x of Object.values(v))walk(x,d+1)};
-walk(root);return found;
-}
-function renderResourceMetrics(j){
-const R=j.renderResources||{},D=j.delivery||{},L=j.deplexoAccount?.liveStats||{};
-const mb=n=>(Number(n)/1048576).toFixed(2),set=(id,value)=>{const el=$("#"+id);if(el)el.textContent=value};
-const renderCpu=R.cpuLimitPercent;
-set("renderCpu",renderCpu==null?"Unavailable":Number(renderCpu).toFixed(2)+"%");
-set("renderCpuDetail",R.cpuPercent==null?"CPU sample unavailable":Number(R.cpuPercent).toFixed(2)+"% of one CPU · "+(R.cpuLimitCores?Number(R.cpuLimitCores).toFixed(2)+" vCPU max":"limit unavailable"));
-const renderUsed=Number(R.memoryUsedBytes),renderLimit=Number(R.memoryLimitBytes);
-if(Number.isFinite(renderUsed)&&renderUsed>0){
- const pct=Number.isFinite(renderLimit)&&renderLimit>0?Number(R.memoryPercent??(renderUsed/renderLimit*100)):null;
- set("renderRam",pct==null?"Unavailable":pct.toFixed(2)+"%");
- set("renderRamDetail",mb(renderUsed)+" / "+(renderLimit>0?mb(renderLimit):"—")+" MB");
-}else{set("renderRam","Unavailable");set("renderRamDetail","RAM sample unavailable")}
-const cpuMetric=metricEntry(L,["cpuPercent","cpu_percent","cpu_pct","cpuUsagePercent","cpuUsedCores","cpuUsageCores","cpuCoresUsed","cpuUsage","cpu"]);
-const cpuLimitMetric=metricEntry(L,["cpuLimitCores","cpuMaxCores","cpuQuotaCores","maxCpuCores"]);
-const cpuObject=L.cpu||L.resources?.cpu||D.cpu||{};
-const cpuValue=Number(cpuObject.usedCores??cpuObject.usageCores??cpuObject.usage??cpuObject.current??(cpuMetric?cpuMetric.value:undefined)??D.cpuPercent??D.cpu?.percentOfLimit??D.cpu?.percent);
-const cpuLimit=Number(cpuObject.limitCores??cpuObject.maxCores??cpuObject.limit??D.cpu?.limitCores??(cpuLimitMetric?cpuLimitMetric.value:null));
-const cpuIsPercent=cpuMetric?.key.includes("percent")||cpuMetric?.key.endsWith("pct")||cpuObject.percent!=null||D.cpu?.percentOfLimit!=null||D.cpuPercent!=null||D.cpu?.percent!=null;
-const deplexoCpu=Number.isFinite(cpuValue)?(Number.isFinite(cpuLimit)&&cpuLimit>0&&!cpuIsPercent?cpuValue/cpuLimit*100:(cpuIsPercent?cpuValue:cpuValue<=1?cpuValue*100:cpuValue)):null;
-set("deplexoCpu",deplexoCpu==null?"Unavailable":deplexoCpu.toFixed(2)+"%");
-set("deplexoCpuDetail",deplexoCpu==null?"CPU sample unavailable":Number.isFinite(cpuLimit)&&cpuLimit>0?cpuLimit.toFixed(2)+" vCPU max":"container CPU limit unavailable");
-const memory=D.memory||L.memory||L.resources?.memory||{};
-const memoryMetric=metricEntry(L,["rssMB","memoryUsedMB","memory_usage_mb","memoryUsedBytes","memory_usage_bytes","memUsed","memoryUsed","memoryBytes","memory_mb"]);
-const memoryValue=Number(memory.rssMB??memory.usedMB??memory.usageMB??memory.usedBytes??memory.usageBytes??(memoryMetric?memoryMetric.value:undefined));
-const memoryIsBytes=memory.usedBytes!=null||memory.usageBytes!=null||(memory.rssMB==null&&memory.usedMB==null&&memory.usageMB==null&&memoryMetric?.key.toLowerCase().includes("byte"));
-const limitMetric=metricEntry(L,["memoryLimitMB","memory_limit_mb","memoryLimitBytes","memory_limit_bytes","memLimit","memoryLimit","memoryTotalBytes","limitBytes"]);
-const limitValue=Number(memory.limitBytes??memory.limitMB??memory.maxMB??(limitMetric?limitMetric.value:undefined));
-const limitIsBytes=memory.limitBytes!=null||(memory.limitMB==null&&memory.maxMB==null&&limitMetric?.key.toLowerCase().includes("byte"));
-if(memoryValue==null||!Number.isFinite(memoryValue)){set("deplexoRam","Unavailable");set("deplexoRamDetail","RAM sample unavailable")}
-else{
- const usedBytes=memoryIsBytes?memoryValue:memoryValue*1048576;
- const limitBytes=limitValue==null?null:(limitIsBytes?limitValue:limitValue*1048576);
- const pct=limitBytes>0?usedBytes/limitBytes*100:null;
- set("deplexoRam",pct==null?"Unavailable":pct.toFixed(2)+"%");
- set("deplexoRamDetail",mb(usedBytes)+" / "+(limitBytes>0?mb(limitBytes):"—")+" MB");
-}
-set("resourceStatus","Percentages show usage against each container limit where the provider exposes that limit. Transfer counters are estimates since each service restart.");
-}
-function accountBandwidthBytes(account){
- const root=account?.usage;if(!root)return null;const candidates=[];
- const walk=(v,path="",depth=0,unitHint="")=>{
-  if(depth>8||v==null)return;
-  if(Array.isArray(v)){v.forEach((x,i)=>walk(x,path+"["+i+"]",depth+1,unitHint));return}
-  if(typeof v!=="object")return;
-  const localUnit=String(v.unit||v.units||unitHint||"").toLowerCase();
-  for(const [k,x] of Object.entries(v)){
-   const p=path+"."+k,low=p.toLowerCase();
-   if(x&&typeof x==="object"){walk(x,p,depth+1,localUnit);continue}
-   if(!/(bandwidth|transfer|traffic|network|egress|outbound)/i.test(low)||!/(used|usage|consumed|total|bytes|gb|gib|bandwidth)/i.test(low))continue;
-   let n=typeof x==="number"?x:null,unit=localUnit;
-   if(typeof x==="string"){const m=x.trim().match(/^([0-9]+(?:\\.[0-9]+)?)\\s*(bytes?|b|kib|mib|gib|kb|mb|gb|tb)?$/i);if(m){n=Number(m[1]);unit=(m[2]||unit).toLowerCase()}}
-   if(n==null||!Number.isFinite(n)||n<0)continue;
-   const key=(low+" "+unit).toLowerCase();
-   const multiplier=/gib/.test(key)?1024**3:/mib/.test(key)?1024**2:/kib/.test(key)?1024:/tb/.test(key)?1000**4:/gb/.test(key)?1000**3:/mb/.test(key)?1000**2:/kb/.test(key)?1000:1;
-   candidates.push({bytes:n*multiplier,path:p,raw:String(x),unit});
-  }
+function renderTelemetry(j){
+ const T=j.telemetry||{},R=T.render||{},D=T.deplexo||{},NA="Unavailable";
+ const set=(id,v)=>{const el=$("#"+id);if(el)el.textContent=v};
+ const has=n=>typeof n==="number"&&isFinite(n);
+ const pct=n=>has(n)?n.toFixed(2)+"%":NA;
+ const mark=s=>s&&s.status==="stale"?" · STALE":"";
+ const rb=R.bandwidth,rv=rb&&rb.value,du=D.usage,dv=du&&du.value;
+ set("renderBandwidthPercent",rv?pct(rv.percent):NA);
+ set("renderBandwidthUsed",rv&&has(rv.bytes)?fmt(rv.bytes)+" / "+(rv.allowanceBytes/1e9)+" GB configured allowance"+(rv.possiblyPartial?" · PARTIAL · counted since "+String(rv.firstPointAt).slice(0,10):"")+mark(rb):NA);
+ set("renderBandwidthStatus","Render · service-level · "+tsState(rb));
+ set("deplexoBandwidthPercent",dv?pct(dv.percent):NA);
+ set("deplexoBandwidthUsed",dv&&has(dv.bandwidthUsedBytes)?fmt(dv.bandwidthUsedBytes)+" / "+(has(dv.bandwidthAllowanceBytes)?fmt(dv.bandwidthAllowanceBytes):"allowance unavailable")+mark(du):NA);
+ set("deplexoBandwidthStatus","Deplexo · account-level · "+tsState(du));
+ const show=(prefix,s)=>{
+  const v=s&&s.value,c=v&&v.cpu,m=v&&v.memory;
+  const why=s&&s.error?s.error.message:"no sample";
+  set(prefix+"Cpu",c?pct(c.percent):NA);
+  set(prefix+"CpuDetail",c&&has(c.used)?c.used.toFixed(4)+" / "+(has(c.limit)?c.limit.toFixed(2):"limit unavailable")+" vCPU"+mark(s):why);
+  set(prefix+"Ram",m?pct(m.percent):NA);
+  set(prefix+"RamDetail",m&&has(m.used)?(m.used/1048576).toFixed(2)+" / "+(has(m.limit)?(m.limit/1048576).toFixed(2):"limit unavailable")+" MiB"+mark(s):why);
  };
- walk(root);
- candidates.sort((x,y)=>{
-  const score=e=>(/(used|usage|consumed|egress|outbound)/i.test(e.path)?4:0)+(/(month|monthly|account)/i.test(e.path)?2:0)+(/limit|quota|allowance/i.test(e.path)?-3:0);
-  return score(y)-score(x);
- });
- return candidates[0]||null;
+ show("render",R.resources);show("deplexo",D.live);
+ set("resourceStatus","Render: "+tsState(R.resources)+" | Deplexo: "+tsState(D.live));
+ const a=j.audio&&j.audio.activeStreams;
+ set("activeStreams",has(a)?num(a):NA);
 }
-function renderBandwidth(j){
- const renderProcessBytes=Math.max(0,Number(j.bytesServed)||0),renderBytes=j.renderBandwidth?.available?Math.max(0,Number(j.renderBandwidth.bytes)||0):renderProcessBytes,deplexoProcessBytes=Math.max(0,Number(j.delivery?.totals?.bytesOut)||0),deplexoAccount=accountBandwidthBytes(j.deplexoAccount),renderLimit=5*1000**3,deplexoLimit=100*1000**3;
- const set=(id,value)=>{const el=$("#"+id);if(el)el.textContent=value};
- const deplexoBytes=deplexoAccount?.bytes??deplexoProcessBytes;
- set("renderBandwidthUsed",fmt(renderBytes)+" / 5 GB"+(j.renderBandwidth?.available?" · provider monthly":" · process since restart"));
- set("deplexoBandwidthUsed",fmt(deplexoBytes)+" / 100 GB"+(deplexoAccount?" · account monthly":" · process since restart"));
- set("renderBandwidthPercent",(renderBytes/renderLimit*100).toFixed(2)+"% of 5 GB");
- set("deplexoBandwidthPercent",(deplexoBytes/deplexoLimit*100).toFixed(2)+"% of 100 GB");
-}
-function renderStats(j){renderDeplexoAccount(j.deplexoAccount);renderBandwidth(j);renderResourceMetrics(j);const dl=j.delivery||{};if(dl.available){deliveryLast=dl;deliveryAt=Date.now()}else if(deliveryLast)j.delivery=Object.assign({},deliveryLast);stats=j;
+function renderStats(j){renderTelemetry(j);const dl=j.delivery||{};if(dl.available){deliveryLast=dl;deliveryAt=Date.now()}else if(deliveryLast)j.delivery=Object.assign({},deliveryLast);stats=j;
 const D=j.delivery||{},T=D.totals||{},done=(Number(j.completedStreams)||0)+(Number(T.completed)||0),cut=(Number(j.interruptedStreams)||0)+(Number(T.interrupted)||0),began=(Number(j.streamRequests)||0)+(Number(T.started)||0),uniq=D.uniqueTracks!=null?D.uniqueTracks:j.uniqueSongsStreamed;
 tween($("#songs"),[j.indexedSongs],a=>num(Math.round(a[0])));tween($("#librarySize"),[j.indexedBytes],a=>fmt(a[0]));tween($("#played"),[uniq],a=>num(Math.round(a[0])));tween($("#sourceCount"),[j.channels?.length],a=>num(Math.round(a[0])));tween($("#sent"),[j.bytesServed],a=>fmt(a[0]));
 renderDelivery(j,dl);
 tween($("#streams"),[done,began],a=>num(Math.round(a[0]))+" / "+num(Math.round(a[1])));tween($("#searches"),[j.searchRequests],a=>num(Math.round(a[0])));$("#uptime").textContent=dur(j.uptimeMs);$("#completed").textContent=num(done);$("#interrupted").textContent=num(cut);$("#indexState").textContent=j.scan?.active?"Scanning":"Idle";const sc=j.scan||{},p=Math.max(0,Math.min(100,Number(sc.percent)||0));$("#scanPercent").textContent=sc.active||p===100?p+"%":"—";$("#scanBar").style.width=p+"%";$("#scanMessage").textContent=sc.message||"No scan active";$("#scanDetail").textContent=(sc.channel?sc.channel+" · ":"")+(sc.checked?num(sc.checked)+" posts checked":"")+(sc.pass?" · pass "+sc.pass:"");const ok=!!j.ready&&j.telegramConnected!==false;$("#healthdot").className="dot "+(ok?"ok":"bad");$("#health").textContent=ok?"Telegram connected":"Telegram starting / reconnecting";$("#telegram").textContent=ok?"Connected":"Disconnected";$("#backup").textContent=j.snapshotSaved?"Snapshot saved":"Snapshot pending";$("#snapshot").textContent=j.snapshotSaved?"Available":"Not confirmed";$("#storageAudio").textContent=fmt(j.indexedBytes);$("#storageRecords").textContent=num(j.indexedSongs);$("#diagTelegram").textContent=ok?"Connected":"Disconnected";$("#diagReady").textContent=j.ready?"Yes":"No";$("#diagSnapshot").textContent=j.snapshotSaved?"Saved":"Not confirmed";$("#diagUptime").textContent=dur(j.uptimeMs);const ev=mergedEvents(j);events(ev,$("#recent"));events(ev,$("#allActivity"));renderDeplexoDiag(j.delivery||{});budgetUpdate()}
-let loading=false;async function refresh(){if(loading)return;loading=true;$("#health").textContent="Refreshing…";try{const results=await Promise.allSettled([api("stats"),api("channels")]);const statsResult=results[0],channelsResult=results[1];if(statsResult.status==="fulfilled"){try{renderStats(statsResult.value)}catch(error){$("#healthdot").className="dot bad";$("#health").textContent="Dashboard render error";$("#scanMessage").textContent=error?.message||String(error);console.error("TeleFLAC dashboard stats render failed",error)}}else{$("#healthdot").className="dot bad";$("#health").textContent="Stats API error";$("#scanMessage").textContent=statsResult.reason?.message||String(statsResult.reason)}if(channelsResult.status==="fulfilled"){channels=channelsResult.value.channels||[];try{renderChannels()}catch(error){$("#health").textContent="Sources display error";$("#addStatus").textContent=error?.message||String(error);console.error("TeleFLAC source list render failed",error)}}else if(statsResult.status==="fulfilled"){$("#health").textContent="Sources API error";$("#addStatus").textContent=channelsResult.reason?.message||String(channelsResult.reason)}}finally{loading=false}}
-$("#refresh").onclick=refresh;$("#sourceRefresh").onclick=refresh;$("#activityRefresh").onclick=refresh;$("#sourceSearch").oninput=renderChannels;$("#sourceSort").onchange=renderChannels;
+let loading=false,forceTel=false;async function refresh(){if(loading)return;loading=true;const statsPath=forceTel?"stats?refresh=1":"stats";forceTel=false;$("#health").textContent="Refreshing…";try{const results=await Promise.allSettled([api(statsPath),api("channels")]);const statsResult=results[0],channelsResult=results[1];if(statsResult.status==="fulfilled"){try{renderStats(statsResult.value)}catch(error){$("#healthdot").className="dot bad";$("#health").textContent="Dashboard render error";$("#scanMessage").textContent=error?.message||String(error);console.error("TeleFLAC dashboard stats render failed",error)}}else{$("#healthdot").className="dot bad";$("#health").textContent="Stats API error";$("#scanMessage").textContent=statsResult.reason?.message||String(statsResult.reason)}if(channelsResult.status==="fulfilled"){channels=channelsResult.value.channels||[];try{renderChannels()}catch(error){$("#health").textContent="Sources display error";$("#addStatus").textContent=error?.message||String(error);console.error("TeleFLAC source list render failed",error)}}else if(statsResult.status==="fulfilled"){$("#health").textContent="Sources API error";$("#addStatus").textContent=channelsResult.reason?.message||String(channelsResult.reason)}}finally{loading=false}}
+$("#refresh").onclick=()=>{forceTel=true;refresh()};$("#sourceRefresh").onclick=refresh;$("#activityRefresh").onclick=refresh;$("#sourceSearch").oninput=renderChannels;$("#sourceSort").onchange=renderChannels;
 $("#add").onsubmit=async e=>{e.preventDefault();const btn=$("#submit");btn.disabled=true;$("#addStatus").textContent="Resolving source and saving configuration…";try{const r=await api("channels",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({channel:$("#channel").value.trim(),initialMode:$('input[name="initialMode"]:checked')?.value||"all"})});$("#addStatus").textContent=r.added?"Source added. Initial scan starting; future uploads are indexed without popularity filters.":"Already configured.";$("#channel").value="";await refresh()}catch(err){$("#addStatus").textContent=err.message}finally{btn.disabled=false}};
 $("#scanNow").onclick=async()=>{const b=$("#scanNow");b.disabled=true;b.textContent="Queueing…";try{const r=await api("scan",{method:"POST"});b.textContent=r.queued?"Scan queued":"Scan started";await refresh()}catch(e){$("#addStatus").textContent=e.message;b.textContent="Scan unavailable"}setTimeout(()=>{b.disabled=false;b.textContent="▶ Scan for new songs"},2200)};
 $("#budget").value=localStorage.getItem("teleflac-bandwidth-budget-gb")||"100";$("#saveBudget").onclick=()=>{localStorage.setItem("teleflac-bandwidth-budget-gb",$("#budget").value);budgetUpdate()};$("#budget").oninput=budgetUpdate;
