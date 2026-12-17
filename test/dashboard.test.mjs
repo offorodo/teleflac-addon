@@ -299,6 +299,7 @@ test("home banner holds the live streaming panel and the activity tab shows Depl
   assert.ok(deployments.includes('id="uptime"'),"service uptime belongs in Deployments & logs");
   const activity=html.slice(html.indexOf('<section id="activity"'),html.indexOf('<section id="settings"'));
   for(const id of ["diagTelegram","diagSnapshot","searches"])assert.ok(activity.includes('id="'+id+'"'),"diagnostics must show "+id);
+  assert.ok(activity.includes("Saved Messages snapshot"),"recovery status must be labelled clearly");
 
   assert.doesNotMatch(overview,/id="renderCpu"|id="deplexoCpu"|CPU &amp; RAM usage/);
   for(const id of ["songs","librarySize","sourceCount","played","totalAudioBytes","deliveryBytes","deliveryStreams","sent","streams","scanBar","recent"])assert.match(overview,new RegExp('id="'+id+'"'),id);
