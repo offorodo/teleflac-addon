@@ -10,6 +10,7 @@ import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
 import { tokens, normalize, parseFileName, formatBytes } from "./util.js";
 import { createIndexStore } from "./record-store.js";
+import { CustomFile } from "telegram/client/uploads.js";
 
 const LIVE_CACHE_MAX = 200; // distinct live-search queries remembered
 const MSG_CACHE_MAX = 64; // Telegram messages remembered for the manager's stream test and local streaming
@@ -497,6 +498,39 @@ export class TelegramSource {
     await this.client.sendMessage("me", { message: `${CHANNELS_TAG} ${JSON.stringify({ channels: this.cfg.channels, initialScanModes: Object.fromEntries(this.initialScanModes) })}` });
     if (old.length) await this.client.deleteMessages("me", old.map(m => m.id), { revoke: true });
     logEvent("channel_config_exported", { channels: this.cfg.channels.length, replaced: old.length });
+  }
+
+  /**
+   * Small JSON documents kept as files in Saved Messages (the same place the index snapshot lives), so state
+   * survives Render restarts without a disk. A message is sent before older copies are deleted, so a failure
+   * part-way never loses the previous copy.
+   */
+  async findStateDocs(tag) {
+    const is = (m) => m?.media && (m.message || "").startsWith(tag);
+    let hits = (await this.client.getMessages("me", { search: tag, limit: 20 })).filter(is);
+    // Telegram's search index can lag behind a fresh upload; fall back to the recent messages, as the snapshot does.
+    if (!hits.length) hits = (await this.client.getMessages("me", { limit: 100 })).filter(is);
+    return hits.sort((a, b) => b.id - a.id);
+  }
+
+  async saveStateDoc(tag, text) {
+    const buf = Buffer.from(String(text), "utf8");
+    const old = await this.findStateDocs(tag);
+    await this.client.sendFile("me", {
+      file: new CustomFile(`${tag}.json`, buf.length, "", buf),
+      caption: `${tag} ${new Date().toISOString()}`,
+      forceDocument: true,
+    });
+    if (old.length) await this.client.deleteMessages("me", old.map((m) => m.id), { revoke: true }).catch(() => {});
+  }
+
+  /** Newest document with this tag, as text, or null if none exists. Throws if Telegram cannot be read. */
+  async loadStateDoc(tag) {
+    const [latest] = await this.findStateDocs(tag);
+    if (!latest) return null;
+    const data = await this.client.downloadMedia(latest, {});
+    if (!Buffer.isBuffer(data)) throw new Error("saved state could not be downloaded");
+    return data.toString("utf8");
   }
 
   async removeChannel(ref) {

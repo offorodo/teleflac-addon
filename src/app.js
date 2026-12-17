@@ -3,6 +3,13 @@ import { readFile } from "node:fs/promises";
 import { mediaAllowed, parseRange, safeEqual, signedQuery, formatInfo, formatBytes } from "./util.js";
 import { sealToken } from "./token.js";
 import { createSync, createRenderFetchers, createDeplexoFetchers, describeShape } from "./telemetry.js";
+import crypto from "node:crypto";
+import { TempAddonStore, TempAddonError } from "./temp-addons.js";
+import { CapacityEstimator } from "./capacity.js";
+import { TEMP_UI } from "./temp-ui.js";
+
+const TEMP_TAG = "teleflac-temp-v1"; // Saved Messages document holding temporary addon state
+const TEMP_LINK_CEILING_SECONDS = Number(process.env.TEMP_STREAM_TTL) >= 60 ? Number(process.env.TEMP_STREAM_TTL) : 3600;
 
 const KNOWN_AUDIO_FORMATS = new Set(["flac","aac","wav","mp3","opus","m4a","ogg","wma","aif","aiff"]);
 const managerFormat = (rec) => {
@@ -21,13 +28,13 @@ const managerFormat = (rec) => {
  * secret set   -> routes live under /<secret>/...            (private link)
  * secret empty -> routes are open at /manifest.json, /search, /stream/:id   (OPEN_ACCESS=1)
  */
-export function createApp(source, { secret, mediaSecret, publicUrl, version = "1.0.0", delivery = null, deplexoApi = null, telemetry: telemetryOptions = {} }) {
+export function createApp(source, { secret, mediaSecret, publicUrl, version = "1.0.0", delivery = null, deplexoApi = null, telemetry: telemetryOptions = {}, temp: tempOptions = {} }) {
   // delivery = { url, key, ttl }: audio is served by another host and this process never sends audio bytes.
   const renderApiConfig = { token: (process.env.RENDER_API_KEY || "").trim(), serviceId: (process.env.RENDER_SERVICE_ID || "srv-dcf0cu5g1s2s7390ebi0").trim(), ownerId: (process.env.RENDER_OWNER_ID || "tea-dcdeinc9v7es73be6jgg").trim() };
-  const deliveryUrl = (rec) => {
+  const deliveryUrl = (rec, ttl = delivery.ttl) => {
     const p = source.peerRef?.(rec);
     if (!p) return null;
-    const token = sealToken(delivery.key, { p, m: Number(rec.msgId), z: Number(rec.size), c: rec.mime || "", t: rec.title || rec.fileName || "Unknown track", a: rec.artist || "" }, delivery.ttl);
+    const token = sealToken(delivery.key, { p, m: Number(rec.msgId), z: Number(rec.size), c: rec.mime || "", t: rec.title || rec.fileName || "Unknown track", a: rec.artist || "" }, ttl);
     return `${delivery.url}/a/${token}`;
   };
   const app = express();
@@ -205,6 +212,154 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
     return deliveryCache.value ? { ...deliveryCache.value, ageMs: Date.now() - deliveryCache.goodAt } : { configured: true, available: false, pending: Boolean(deliveryInflight) };
   };
   const notFound = (res) => res.status(404).end();
+
+  // ---- temporary addons + indexing capacity (see src/temp-addons.js, src/capacity.js) ----
+  const tempMode = delivery ? "estimated" : "measured";
+  const tempStore = tempOptions.store || new TempAddonStore({
+    mode: tempMode,
+    deviceSalt: Buffer.from(crypto.hkdfSync("sha256", String(mediaSecret || "x"), "teleflac", "temp-device-salt-v1", 32)).toString("hex"),
+    persist: source.saveStateDoc ? (json) => source.saveStateDoc(TEMP_TAG, json) : null,
+    load: source.loadStateDoc ? () => source.loadStateDoc(TEMP_TAG) : null,
+    log: (event, details) => log(event, details, true),
+  });
+  const capacity = tempOptions.capacity || new CapacityEstimator({
+    songCount: () => source.size,
+    envLimitBytes: Number(process.env.RENDER_MEMORY_LIMIT_MB) > 0 ? Number(process.env.RENDER_MEMORY_LIMIT_MB) * 1024 * 1024 : null,
+    safetyPercent: Number(process.env.INDEX_SAFETY_PERCENT) >= 5 ? Number(process.env.INDEX_SAFETY_PERCENT) : 15,
+  });
+  let tempInitTimer = null;
+  // Called once Telegram is connected. Retries until the saved state can be read; until then temporary addons fail closed.
+  app.locals.initTempAddons = async () => {
+    try {
+      await tempStore.init();
+      if (Number.isFinite(Number(tempStore.settings.safetyPercent))) { try { capacity.setSafetyPercent(tempStore.settings.safetyPercent); } catch {} }
+      console.log(`[Temporary Addons] ready · ${tempStore.addons.size} stored · bandwidth ${tempMode}`);
+    } catch (e) {
+      console.error(`[Temporary Addons] could not read saved state (${e.message}); retrying in 30s`);
+      tempInitTimer = setTimeout(() => app.locals.initTempAddons(), 30_000);
+      tempInitTimer.unref?.();
+    }
+  };
+  app.locals.flushTempAddons = () => tempStore.flush();
+  app.locals.tempAddons = tempStore;
+  app.locals.capacity = capacity;
+  if (!source.loadStateDoc) tempStore.init().catch(() => {}); // sources without Saved Messages (tests): in-memory only
+
+  const providerMemoryLimit = () => {
+    const v = syncs.render.resources.snapshot().value?.memory?.limit;
+    return typeof v === "number" && v > 0 ? v : null;
+  };
+  const tempManifestUrl = (req, token) => `${base(req)}/temporary/${token}/manifest.json`;
+  const tempFail = (res, reason) => {
+    res.set("Cache-Control", "no-store");
+    if (reason === "unavailable") return res.set("Retry-After", "10").status(503).json({ error: "starting" });
+    if (reason === "expired") return res.status(403).json({ error: "expired", message: "This temporary addon has expired." });
+    if (reason === "exhausted") return res.status(403).json({ error: "bandwidth_exhausted", message: "This temporary addon has used its bandwidth allowance." });
+    return notFound(res);
+  };
+  // Every temporary request is authenticated here, from the token alone. Unknown and revoked tokens look identical.
+  const tempAuth = ({ devices }) => (req, res, next) => {
+    const r = tempStore.authenticate(req.params.token);
+    if (!r.ok) return tempFail(res, r.reason);
+    if (devices && !tempStore.touchDevice(r.addon, req.ip, req.get("user-agent"))) {
+      return res.set("Cache-Control", "no-store").status(429).json({ error: "device_limit", message: "This temporary addon is already in use on the maximum number of devices." });
+    }
+    req.temp = r.addon;
+    next();
+  };
+  const tempManifest = (req, res) => {
+    const a = req.temp;
+    res.set("Cache-Control", "no-store").json({
+      id: `app.teleflac.guest.${crypto.createHash("sha256").update(a.tokenHash || "").digest("hex").slice(0, 10)}`,
+      name: a.name,
+      version,
+      resources: ["search", "stream"],
+      allowDownloads: 0,
+      checkValidLossless: 0,
+    });
+  };
+  const tempStreamInfo = async (req, res) => {
+    if (!(await waitReady(res))) return;
+    const a = req.temp;
+    const rec = await source.get(req.params.id).catch((e) => { log("track_lookup_failed", { error: e.message }, true); return null; });
+    if (!rec) return notFound(res);
+    // The lookup above awaited: re-check, so an addon terminated or exhausted meanwhile cannot get a link.
+    const st = tempStore.statusOf(a);
+    if (st !== "active") return tempFail(res, st);
+    const f = formatInfo(rec.fileName, rec.mime);
+    const bitrate = rec.duration ? Math.round((rec.size * 8) / rec.duration) : undefined;
+    let url;
+    if (delivery) {
+      url = deliveryUrl(rec, tempStore.linkTtlSeconds(a, Math.min(delivery.ttl, TEMP_LINK_CEILING_SECONDS)));
+      if (!url) return notFound(res);
+      if (!tempStore.chargeGrant(a, rec.size).ok) return res.set("Cache-Control", "no-store").status(403).json({ error: "bandwidth_exceeded", message: "Not enough bandwidth allowance left for this track." });
+    } else {
+      if (a.bytesUsed >= a.bandwidthLimit) return tempFail(res, "exhausted");
+      url = `${base(req)}/temporary/${req.params.token}/media/${encodeURIComponent(rec.id)}`;
+    }
+    res.set("Cache-Control", "no-store").json({
+      url, format: f.ext, quality: `${f.ext.toUpperCase()}${bitrate ? ` · ${Math.round(bitrate / 1000)} kbps` : ""}`,
+      codec: f.codec, container: f.container, manifest: "none", encrypted: false, bitrate,
+    });
+  };
+  // Measured mode only: Render sends the bytes, so each one is counted and the stream stops at the allowance.
+  const tempMedia = async (req, res) => {
+    if (delivery) return notFound(res);
+    if (!(await waitReady(res))) return;
+    const a = req.temp;
+    const rec = await source.get(req.params.id).catch(() => null);
+    if (!rec) return notFound(res);
+    const st = tempStore.statusOf(a);
+    if (st !== "active") return tempFail(res, st);
+    const range = parseRange(req.headers.range, rec.size);
+    if (range === "invalid") { res.set("Content-Range", `bytes */${rec.size}`); return res.status(416).end(); }
+    const start = range ? range.start : 0, end = range ? range.end : rec.size - 1;
+    res.status(range ? 206 : 200).set({
+      "Content-Type": rec.mime || "application/octet-stream", "Accept-Ranges": "bytes",
+      "Content-Length": String(end - start + 1), "Cache-Control": "private, no-store",
+    });
+    if (range) res.set("Content-Range", `bytes ${start}-${end}/${rec.size}`);
+    if (req.method === "HEAD") return res.end();
+    let closed = false, delivered = 0, limited = false;
+    const cut = () => { closed = true; res.destroy(); };
+    const release = tempStore.beginStream(a, cut);
+    res.on("close", () => { if (!res.writableFinished) closed = true; });
+    try {
+      for await (const chunk of source.stream(rec.id, start, end)) {
+        if (closed) break;
+        if (tempStore.statusOf(a) !== "active") { limited = true; cut(); break; }
+        const allowed = tempStore.addBytes(a, chunk.length);
+        delivered += allowed;
+        if (allowed > 0 && !res.write(allowed < chunk.length ? chunk.subarray(0, allowed) : chunk)) {
+          await new Promise((resolve) => { const done = () => { res.off("drain", done); res.off("close", done); resolve(); }; res.once("drain", done); res.once("close", done); });
+        }
+        if (allowed < chunk.length) { limited = true; cut(); break; }
+      }
+    } catch (e) {
+      log("playback_error", { error: e.message, reason: "temporary stream" }, true);
+      closed = true;
+    }
+    release();
+    tempStore.endStream(a, !closed && !limited && delivered >= end - start + 1);
+    if (!res.destroyed) res.end();
+  };
+  // Starting a scan or adding a channel is refused while RAM is already past the safety margin.
+  const memoryGuard = async (req, res, next) => {
+    if (req.body?.force === true) return next();
+    let g;
+    try { g = await capacity.guard({ providerLimitBytes: providerMemoryLimit() }); } catch { return next(); } // an estimator fault must not block the manager
+    if (g.allowed) return next();
+    log("indexing_blocked", { reason: "memory past safety margin" });
+    res.status(409).json({ error: `${g.reason} Free memory, or lower the safety margin in the Indexing capacity card, then try again.`, capacity: g.estimate });
+  };
+  const tempAdmin = (fn) => async (req, res) => {
+    try { res.set("Cache-Control", "no-store"); await fn(req, res); }
+    catch (e) {
+      if (e instanceof TempAddonError) return res.status(e.status).json({ error: e.message, code: e.code });
+      log("temp_admin_failed", { error: e.message }, true);
+      res.status(500).json({ error: "Temporary addon request failed" });
+    }
+  };
   // After a Render cold start Telegram needs a few seconds. Wait for it (BitChord allows ~10 s per
   // source) rather than answering with an empty result that BitChord would cache for 10 minutes.
   const waitReady = async (res) => {
@@ -575,6 +730,12 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
     return { rows:heap.slice(offset,offset+limit).map(({order,rec,...row})=>row), total, channels };
   };
 
+  app.get("/temporary/:token/manifest.json", tempAuth({ devices: true }), tempManifest);
+  app.get("/temporary/:token/search", tempAuth({ devices: true }), search);
+  app.get("/temporary/:token/stream/:id", tempAuth({ devices: true }), tempStreamInfo);
+  app.get("/temporary/:token/media/:id", tempAuth({ devices: false }), tempMedia);
+  app.head("/temporary/:token/media/:id", tempAuth({ devices: false }), tempMedia);
+
   if (secret) {
     const guard = (req, res, next) => (safeEqual(req.params.secret, secret) ? next() : notFound(res));
     app.get("/:secret/manage", guard, (_req, res) => res.set("Cache-Control", "no-store").type("html").send(MANAGE_HTML));
@@ -786,7 +947,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
         res.set("Cache-Control","no-store").json(await source.reindexRecords(ids));
       } catch(e) { res.status(409).json({error:e.message}); }
     });
-    app.post("/:secret/admin/channels", guard, async (req, res) => {
+    app.post("/:secret/admin/channels", guard, memoryGuard, async (req, res) => {
       const channel = String(req.body?.channel || "").trim();
       const initialMode = req.body?.initialMode === "popular" ? "popular" : "all";
       if (!channel || channel.length > 200) return res.status(400).json({ error: "Enter a channel ID, @username, or t.me link (max 200 characters)." });
@@ -794,7 +955,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
       try { const result = await source.addChannel(channel, initialMode); log("channel_management_result", result); res.status(result.added ? 201 : 200).json({ ...result, initialMode }); }
       catch (e) { log("channel_add_failed", { ref: channel, error: e.message }, true); res.status(400).json({ error: e.message }); }
     });
-    app.post("/:secret/admin/scan", guard, async (_req, res) => {
+    app.post("/:secret/admin/scan", guard, memoryGuard, async (_req, res) => {
       if (!source.ready) return res.status(503).json({ error: "Telegram source is not ready yet." });
       const queued = Boolean(source.indexing);
       source.indexAll().catch((e) => log("manual_scan_failed", { error: e.message }, true));
@@ -807,6 +968,31 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
         res.json(result);
       } catch (e) { res.status(400).json({ error: e.message }); }
     });
+    // ---- indexing capacity ----
+    app.get("/:secret/admin/capacity", guard, tempAdmin(async (_req, res) => res.json(await capacity.estimate({ providerLimitBytes: providerMemoryLimit() }))));
+    app.post("/:secret/admin/capacity/safety", guard, tempAdmin(async (req, res) => {
+      try { capacity.setSafetyPercent(req.body?.percent); } catch (e) { return res.status(400).json({ error: e.message }); }
+      if (tempStore.ready) tempStore.setSetting("safetyPercent", capacity.safetyPercent);
+      res.json(await capacity.estimate({ providerLimitBytes: providerMemoryLimit() }));
+    }));
+    // ---- temporary addons ----
+    app.get("/:secret/admin/temporary", guard, tempAdmin(async (_req, res) => res.json({ ready: tempStore.ready, loadError: tempStore.loadError ? "Saved state could not be read yet" : null, mode: tempMode, summary: tempStore.summary(), addons: tempStore.list() })));
+    app.post("/:secret/admin/temporary", guard, tempAdmin(async (req, res) => {
+      const b = req.body || {};
+      const { addon, token } = tempStore.create({ name: b.name, expiresAt: b.expiresAt, bandwidthBytes: b.bandwidthBytes, deviceLimit: b.deviceLimit });
+      res.status(201).json({ addon, manifestUrl: tempManifestUrl(req, token), shownOnce: true });
+    }));
+    app.get("/:secret/admin/temporary/:id", guard, tempAdmin(async (req, res) => res.json({ addon: tempStore.view(tempStore.get(req.params.id), { devices: true }) })));
+    app.post("/:secret/admin/temporary/:id/terminate", guard, tempAdmin(async (req, res) => {
+      if (req.body?.confirm !== true) return res.status(400).json({ error: "Confirmation required to terminate an addon" });
+      res.json({ addon: tempStore.terminate(req.params.id) });
+    }));
+    app.post("/:secret/admin/temporary/:id/regenerate", guard, tempAdmin(async (req, res) => {
+      if (req.body?.confirm !== true) return res.status(400).json({ error: "Confirmation required to replace the access token" });
+      const { addon, token } = tempStore.regenerateToken(req.params.id);
+      res.json({ addon, manifestUrl: tempManifestUrl(req, token), shownOnce: true });
+    }));
+    app.delete("/:secret/admin/temporary/:id", guard, tempAdmin(async (req, res) => { tempStore.remove(req.params.id); res.json({ removed: true }); }));
     // Private mode: everything under the secret path segment.
     app.get("/:secret/manifest.json", guard, manifest);
     app.get("/:secret/search", guard, search);
@@ -829,7 +1015,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
  
 const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#d7e8ff"/><stop offset="1" stop-color="#6594d0"/></linearGradient></defs><rect width="64" height="64" rx="17" fill="#101b2b"/><rect x="4" y="4" width="56" height="56" rx="15" fill="url(#g)"/><path d="M15 35h5l4-12 7 25 7-34 6 28 4-13h5" fill="none" stroke="#102038" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-const MANAGE_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f5f5f7"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><title>TeleFLAC — Music, beautifully organized</title><style>
+const MANAGE_BASE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f5f5f7"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><title>TeleFLAC — Music, beautifully organized</title><style>
 :root{color-scheme:dark;font:14px/1.5 system-ui;background:#0a101b;color:#eaf0fa;--line:#29384e;--muted:#8ea0b9;--blue:#91baff;--green:#53d6a1}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -15%,#203958 0,transparent 45%),#0a101b}.wrap{max-width:1160px;margin:auto;padding:26px 20px 55px}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #354862;background:#18263a;color:#eaf1ff;border-radius:10px;padding:9px 13px;font-weight:650}button:hover{border-color:#8ab4ff;background:#20334d}button:disabled{opacity:.5;cursor:wait}.primary{background:#dce9ff;color:#111c2c;border-color:#dce9ff}.danger{background:#271821;border-color:#67404e;color:#ffb4b4}.quiet{background:transparent}.top,.hero,.sectionhead,.split{display:flex;justify-content:space-between;align-items:center;gap:14px}.top{margin-bottom:22px}.brand{display:flex;align-items:center;gap:12px}.logo{width:42px;height:42px;border-radius:13px;background:linear-gradient(145deg,#c1d9ff,#668fc5);display:grid;place-items:center;color:#101b2b;font-size:23px;font-weight:900}.eyebrow{font-size:10px;letter-spacing:.16em;color:#8daedb;font-weight:800}.brand h1{font-size:21px;margin:1px 0}.sub{color:var(--muted);font-size:12px;margin:2px 0}.pill{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:99px;padding:6px 10px;color:#b9c9df;font-size:11px}.dot{width:7px;height:7px;border-radius:50%;background:#71829b}.dot.ok{background:var(--green)}.dot.bad{background:#ff8989}.hero{padding:19px 21px;border:1px solid #304561;border-radius:16px;background:linear-gradient(110deg,#1a2c44,#111b2a);margin-bottom:18px}.hero h2{margin:0;font-size:16px}.hero p{margin:4px 0 0;color:#9eafc5;font-size:12px}.actions{display:flex;gap:8px;flex-wrap:wrap}.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow:auto;margin:17px 0}.tab{border:0;border-radius:8px 8px 0 0;background:transparent;color:#91a2ba;border-bottom:2px solid transparent;white-space:nowrap}.tab.active{color:#edf4ff;border-bottom-color:#91baff;background:#17263b}.view{display:none}.view.active{display:block}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}.card{min-width:0;background:linear-gradient(155deg,#141f30,#101825);border:1px solid var(--line);border-radius:13px;padding:15px}.kicker{font-size:11px;color:#9bacc2;display:flex;justify-content:space-between;gap:8px}.metric{font-size:25px;font-weight:780;letter-spacing:-.03em;margin:7px 0 0;overflow-wrap:anywhere}.hint{font-size:11px;color:#7f91a9;margin-top:3px}.icon{width:28px;height:28px;border-radius:9px;background:#1d3049;color:#a9caff;display:grid;place-items:center}.section{margin-top:14px}.scan{padding:16px}.track{height:8px;background:#293950;border-radius:99px;overflow:hidden;margin:11px 0}.bar{height:100%;width:0;background:linear-gradient(90deg,#6599e6,#b1d5ff);transition:width .3s}.scanmeta{font-size:11px;color:#95a7c0;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.cols{display:grid;grid-template-columns:1.2fr .8fr;gap:11px}.event{padding:9px 0;border-bottom:1px solid #263449;font-size:12px;color:#d5dfed;overflow-wrap:anywhere}.event:last-child{border:0}.time{font-size:10px;color:#7589a4;margin-top:2px}.activity{max-height:250px;overflow:auto}.row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid #263449;font-size:12px}.row:last-child{border:0}.toolbar{display:flex;gap:9px;flex-wrap:wrap}.input{width:100%;padding:11px 12px;background:#0b1421;border:1px solid #354862;border-radius:10px;color:#edf3ff}.search{flex:1;min-width:190px}.formcard{max-width:720px}.label{display:block;color:#bdcbe0;font-size:12px;font-weight:700;margin:12px 0 6px}.choice{display:flex;gap:10px;padding:10px;border:1px solid #30425a;border-radius:10px;margin-top:8px}.choice input{accent-color:#91baff}.choice small{display:block;color:#91a2ba;font-size:11px}.status{min-height:22px;color:#a9caff;font-size:12px;margin:9px 0}.channels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.channel{background:#121d2c;border:1px solid #2b3c54;border-radius:12px;padding:14px;min-width:0}.channelname{font-weight:750;overflow-wrap:anywhere}.ref{font-size:10px;color:#8497b2;overflow-wrap:anywhere}.channelstats{display:flex;gap:20px;margin:12px 0}.channelstats strong{display:block;font-size:17px}.channelstats span{font-size:9px;color:#879ab3}.note{background:#101e30;border:1px solid #2a405e;border-radius:10px;padding:11px;color:#9fb3d0;font-size:11px;margin-top:13px}.empty{grid-column:1/-1;text-align:center;border:1px dashed #354862;border-radius:12px;padding:25px;color:#8193ad}.budget{max-width:170px}#songRows table tr:hover{background:#17263b}#songRows th{white-space:nowrap}#songRows td{vertical-align:top}.budget{max-width:170px}.footer{text-align:center;color:#62738b;font-size:10px;margin-top:24px}
 @media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:1fr}}@media(max-width:600px){.wrap{padding:17px 12px 40px}.top,.hero{align-items:flex-start;flex-direction:column}.top{gap:12px}.channels{grid-template-columns:1fr}.hero .actions{width:100%}.hero button{flex:1}.metric{font-size:22px}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
@@ -1190,4 +1376,21 @@ $("#budget").value=localStorage.getItem("teleflac-bandwidth-budget-gb")||"100";$
 $("#export").onclick=()=>{if(!stats)return;const blob=new Blob([JSON.stringify({generatedAt:new Date().toISOString(),stats,channels,notice:"Process-local counters reset on restart. No Telegram credentials or manager secret included."},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="teleflac-report-"+new Date().toISOString().slice(0,10)+".json";a.click();URL.revokeObjectURL(url)};
 refresh();setInterval(()=>{if(!document.hidden)refresh()},7000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh()});
 </script></body></html>`;
+
+// Adds the Indexing capacity card and the Temporary addons tab to the manager page. Each anchor must exist exactly
+// once, so a future edit to the page that removes one fails loudly (and in the tests) instead of silently dropping the UI.
+const MANAGE_HTML = (() => {
+  const swap = (html, anchor, make) => {
+    if (html.split(anchor).length !== 2) throw new Error(`manager page anchor not found exactly once: ${anchor.slice(0, 40)}`);
+    return html.replace(anchor, () => make(anchor));
+  };
+  let html = MANAGE_BASE;
+  html = swap(html, "</style></head><body><main class=\"wrap\">", (a) => TEMP_UI.css + a);
+  html = swap(html, '<button class="tab" data-tab="settings">Usage settings</button>', (a) => a + TEMP_UI.tabButton);
+  html = swap(html, '<section id="sources" class="view">', (a) => a + TEMP_UI.capacityHtml);
+  html = swap(html, '<section id="settings" class="view">', (a) => TEMP_UI.sectionHtml + a);
+  html = swap(html, "</script></body></html>", (a) => TEMP_UI.js + a);
+  return html;
+})();
+
  

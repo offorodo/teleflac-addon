@@ -123,6 +123,19 @@ https://YOUR-RENDER-URL/YOUR-ADDON-SECRET/manifest.json
 
 Use the **Render manifest URL**, not the Deplexo URL.
 
+## Temporary addons and indexing capacity
+
+Open the manager (`/YOUR-ADDON-SECRET/manage`).
+
+**Temporary addons** tab: generate separate addon links for guests. Each link has its own random token, expiry, bandwidth allowance and optional device limit, and can be terminated or re-issued on its own. The link looks like `https://YOUR-RENDER-URL/temporary/<token>/manifest.json`; it contains no part of your main secret, Telegram session, Deplexo key or Render settings. The link is shown once when created (only a SHA-256 fingerprint is stored).
+
+- **Enforcement** happens on this service on every request: expiry, bandwidth, device limit and termination. Closing the dashboard changes nothing.
+- **Bandwidth when Deplexo delivers audio is an estimate.** Deplexo only reports process-wide counters, so each stream link issued to a guest is charged the track's full size. Links live at most one hour (`TEMP_STREAM_TTL`, seconds) and never past the addon's expiry. A download already under way on Deplexo cannot be cut. Without `DELIVERY_URL`, Render serves the audio and the usage is measured byte for byte (and streams are cut when the allowance ends or the addon is terminated).
+- **Devices** are approximate: they are told apart by a salted hash of network address and app identity, and count as connected for 10 minutes after their last request. No addresses are stored or shown.
+- **Persistence:** state is saved to a file in Telegram Saved Messages (like the index) at most every 15 seconds and on shutdown. A hard crash can lose a few seconds of usage. If the saved state cannot be read, temporary addons stay unavailable rather than starting from zero.
+
+**Indexing capacity** card (Sources & indexing tab): shows the RAM limit, current use and how many more songs fit. The per-song RAM cost is measured from this service's own memory as the library grows, so it shows "insufficient data" until the library has grown. New scans and channel additions are refused when memory is already past the safety margin (default 15 %, adjustable in the card, or `INDEX_SAFETY_PERCENT`). If the container limit cannot be read, set `RENDER_MEMORY_LIMIT_MB`.
+
 ## Logs and scan progress
 
 In Render, open your service and select **Logs**. You can see Telegram connection, indexing, search and stream activity there. Scan progress is shown as a percentage when the total is known. The manager dashboard also reads Deplexo's delivery counters and shows audio bytes streamed, active/started delivery streams, and combined audio transferred. These Deplexo counters are measured since its current process started; they reset if Deplexo restarts, so use Deplexo's account usage page for the authoritative monthly transfer total.

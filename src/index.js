@@ -62,6 +62,14 @@ if (Boolean(deplexoToken) !== Boolean(deplexoAppId)) {
 }
 const app = createApp(source, { secret, mediaSecret, publicUrl, delivery, deplexoApi });
 console.log(`[Startup] Audio delivery: ${delivery ? delivery.url : "this service"}`);
+app.locals.capacity.sample({ force: true }).catch(() => {}); // baseline memory reading, taken before the index is loaded
+// Redeploys send SIGTERM: write pending temporary addon usage to Saved Messages before exiting.
+for (const sig of ["SIGTERM", "SIGINT"]) {
+  process.once(sig, async () => {
+    try { await Promise.race([app.locals.flushTempAddons(), new Promise((r) => setTimeout(r, 8000))]); } catch {}
+    process.exit(0);
+  });
+}
 const port = Number(process.env.PORT || 8787);
 
 // Listen first so Render's health check passes while Telegram connects.
@@ -71,6 +79,7 @@ app.listen(port, () => {
 });
 source.start().then(() => {
   console.log("[Addon Ready] Telegram music source initialized");
+  app.locals.initTempAddons();
   const host = publicUrl || "https://<your-service>.onrender.com";
   console.log(`[Addon] BitChord manifest: ${host}${openAccess ? "" : "/<ADDON_SECRET>"}/manifest.json`);
 }).catch((e) => { console.error("[Startup Failed]", e.message); process.exit(1); });
