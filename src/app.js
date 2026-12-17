@@ -387,7 +387,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
   const managerRecords = () => {
     const size = Number(source.size) || 0;
     const changes = typeof source.takeChanges === "function" ? source.takeChanges() : undefined;
-    if (!managerRecordsCache || changes === null || (changes === undefined && size !== managerRecordsCacheSize)) {
+    if (!managerRecordsCache || changes === null || (!changes?.length && size !== managerRecordsCacheSize)) {
       managerRecordsCache = [...(source.records?.values?.() || [])].map(managerItem);
       managerPositions = null;
     } else if (changes?.length) {
