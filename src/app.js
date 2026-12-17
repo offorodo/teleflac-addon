@@ -1159,19 +1159,21 @@ const R=j.renderResources||{},D=j.delivery||{},L=j.deplexoAccount?.liveStats||{}
 const mb=n=>(Number(n)/1048576).toFixed(2),set=(id,value)=>{const el=$("#"+id);if(el)el.textContent=value};
 const renderCpu=R.cpuLimitPercent;
 set("renderCpu",renderCpu==null?"Unavailable":Number(renderCpu).toFixed(2)+"%");
-set("renderCpuDetail",R.cpuPercent==null?"container CPU limit unavailable":Number(R.cpuPercent).toFixed(2)+"% of one CPU");
+set("renderCpuDetail",R.cpuPercent==null?"CPU sample unavailable":Number(R.cpuPercent).toFixed(2)+"% of one CPU · "+(R.cpuLimitCores?Number(R.cpuLimitCores).toFixed(2)+" vCPU max":"limit unavailable"));
 const renderUsed=Number(R.memoryUsedBytes),renderLimit=Number(R.memoryLimitBytes);
 if(Number.isFinite(renderUsed)&&renderUsed>0){
  const pct=Number.isFinite(renderLimit)&&renderLimit>0?Number(R.memoryPercent??(renderUsed/renderLimit*100)):null;
  set("renderRam",pct==null?"Unavailable":pct.toFixed(2)+"%");
  set("renderRamDetail",mb(renderUsed)+" / "+(renderLimit>0?mb(renderLimit):"—")+" MB");
 }else{set("renderRam","Unavailable");set("renderRamDetail","RAM sample unavailable")}
-const cpuMetric=metricEntry(L,["cpuPercent","cpu_percent","cpu_pct","cpuUsagePercent","cpuUsage","cpu"]);
-const cpuValue=cpuMetric?Number(cpuMetric.value):Number(D.cpu?.percentOfLimit??D.cpuPercent??D.cpu?.percent);
+const cpuMetric=metricEntry(L,["cpuPercent","cpu_percent","cpu_pct","cpuUsagePercent","cpuUsedCores","cpuUsageCores","cpuCoresUsed","cpuUsage","cpu"]);
+const cpuLimitMetric=metricEntry(L,["cpuLimitCores","cpuMaxCores","cpuQuotaCores","maxCpuCores"]);
+const cpuValue=cpuMetric?Number(cpuMetric.value):Number(D.cpu?.usedCores??D.cpu?.usageCores??D.cpu?.percentOfLimit??D.cpuPercent??D.cpu?.percent);
+const cpuLimit=Number(D.cpu?.limitCores??(cpuLimitMetric?cpuLimitMetric.value:null));
 const cpuIsPercent=cpuMetric?.key.includes("percent")||cpuMetric?.key.endsWith("pct")||D.cpu?.percentOfLimit!=null||D.cpuPercent!=null||D.cpu?.percent!=null;
-const deplexoCpu=Number.isFinite(cpuValue)?(cpuIsPercent?cpuValue:cpuValue<=1?cpuValue*100:cpuValue):null;
+const deplexoCpu=Number.isFinite(cpuValue)?(Number.isFinite(cpuLimit)&&cpuLimit>0&&!cpuIsPercent?cpuValue/cpuLimit*100:(cpuIsPercent?cpuValue:cpuValue<=1?cpuValue*100:cpuValue)):null;
 set("deplexoCpu",deplexoCpu==null?"Unavailable":deplexoCpu.toFixed(2)+"%");
-set("deplexoCpuDetail",deplexoCpu==null?"CPU sample unavailable":D.cpu?.limitCores?D.cpu.limitCores.toFixed(2)+" CPU core limit":"container CPU limit unavailable");
+set("deplexoCpuDetail",deplexoCpu==null?"CPU sample unavailable":Number.isFinite(cpuLimit)&&cpuLimit>0?cpuLimit.toFixed(2)+" vCPU max":"container CPU limit unavailable");
 const memory=D.memory||{};
 const memoryMetric=metricEntry(L,["rssMB","memoryUsedMB","memory_usage_mb","memoryUsedBytes","memory_usage_bytes","memUsed","memoryUsed","memoryBytes","memory_mb"]);
 const memoryValue=memory.rssMB!=null?Number(memory.rssMB):memoryMetric?Number(memoryMetric.value):null;
