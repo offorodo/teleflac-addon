@@ -67,7 +67,7 @@ test("dashboard page and stats endpoint load",async()=>{
 test("dashboard favicon and deployment monitor endpoints are present",async()=>{
   const favicon=await fetch(base+"/favicon.svg");
   assert.equal(favicon.status,200);
-  assert.match(favicon.headers.get("content-type")||"",/image\\/svg\\+xml/);
+  assert.match(favicon.headers.get("content-type")||"",/image\/svg\+xml/);
   assert.match(await favicon.text(),/<svg/);
   const page=await fetch(base+"/"+SECRET+"/manage").then(r=>r.text());
   assert.ok(page.includes('rel="icon"'));
