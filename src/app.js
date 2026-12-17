@@ -1,4 +1,5 @@
 import express from "express";
+import { readFile } from "node:fs/promises";
 import { mediaAllowed, parseRange, safeEqual, signedQuery, formatInfo, formatBytes } from "./util.js";
 import { sealToken } from "./token.js";
 
@@ -31,6 +32,43 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
   app.set("trust proxy", true);
   app.disable("x-powered-by");
   const traffic = { startedAt: Date.now(), streamRequests: 0, completedStreams: 0, interruptedStreams: 0, bytesServed: 0, searchRequests: 0, uniqueTrackIds: new Set(), recent: [] };
+  let cpuPrevious = { usage: process.cpuUsage(), at: process.hrtime.bigint() };
+  const readCgroupNumber = async (path) => {
+    try { const value = (await readFile(path, "utf8")).trim(); return value === "max" ? null : Number(value); }
+    catch { return null; }
+  };
+  const runtimeResources = async () => {
+    const now = process.hrtime.bigint();
+    const usage = process.cpuUsage();
+    const elapsedUs = Number(now - cpuPrevious.at) / 1000;
+    const cpuUs = (usage.user - cpuPrevious.usage.user) + (usage.system - cpuPrevious.usage.system);
+    cpuPrevious = { usage, at: now };
+    const cpuPercent = elapsedUs > 0 ? Math.max(0, cpuUs / elapsedUs * 100) : null;
+    const [memoryCurrent, memoryMax, cpuMax] = await Promise.all([
+      readCgroupNumber("/sys/fs/cgroup/memory.current"),
+      readCgroupNumber("/sys/fs/cgroup/memory.max"),
+      readFile("/sys/fs/cgroup/cpu.max", "utf8").catch(() => "")
+    ]);
+    let cpuLimitCores = null;
+    const parts = String(cpuMax).trim().split(/\\s+/);
+    if (parts.length === 2 && parts[0] !== "max") {
+      const quota = Number(parts[0]), period = Number(parts[1]);
+      if (quota > 0 && period > 0) cpuLimitCores = quota / period;
+    }
+    const memory = process.memoryUsage();
+    return {
+      cpuPercent: cpuPercent === null ? null : Number(cpuPercent.toFixed(1)),
+      cpuLimitCores,
+      cpuLimitPercent: cpuPercent === null || !cpuLimitCores ? null : Number((cpuPercent / cpuLimitCores).toFixed(1)),
+      memoryUsedBytes: memoryCurrent ?? memory.rss,
+      memoryLimitBytes: memoryMax,
+      memoryPercent: memoryCurrent != null && memoryMax ? Number((memoryCurrent / memoryMax * 100).toFixed(1)) : null,
+      processRssBytes: memory.rss,
+      heapUsedBytes: memory.heapUsed,
+      scope: memoryCurrent != null ? "container" : "process",
+      sampledAt: new Date().toISOString()
+    };
+  };
   const recordActivity = (type, details = {}) => {
     traffic.recent.unshift({ type, at: new Date().toISOString(), ...details });
     if (traffic.recent.length > 20) traffic.recent.length = 20;
@@ -557,7 +595,8 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
           snapshotImportBytes: Number(source.snapshotImportBytes) || 0,
           indexSource: source.snapshotRestored ? "Saved Messages export" : "local cache/current index",
           delivery: await cachedDeliveryStats(),
-          deplexoAccount: await cachedDeplexoUsage()
+          deplexoAccount: await cachedDeplexoUsage(),
+          renderResources: await runtimeResources()
         });
       } catch (e) {
         log("manager_stats_failed", { error: e.message }, true);
@@ -815,6 +854,7 @@ button.quiet,.quiet{background:transparent!important;border-color:transparent!im
 <div class="card panel"><div class="sectionhead"><div><strong>Service &amp; storage</strong><p class="sub">Health of this Render service</p></div><span id="backup" class="pill">Checking…</span></div>
 <div class="row"><span class="muted">Telegram connection</span><strong id="telegram">—</strong></div><div class="row"><span class="muted">Service uptime</span><strong id="uptime">—</strong></div><div class="row"><span class="muted">Search requests</span><strong id="searches">—</strong></div><div class="row"><span class="muted">Audio data</span><strong id="storageAudio">—</strong></div><div class="row"><span class="muted">Index records</span><strong id="storageRecords">—</strong></div><div class="row"><span class="muted">Saved Messages snapshot</span><strong id="snapshot">—</strong></div><p class="hint">The snapshot is the durable recovery copy for Render Free restarts.</p></div>
 </div>
+<div class="card panel section"><div class="sectionhead"><div><strong>CPU &amp; RAM usage</strong><p class="sub">Live resource use for both hosting services</p></div><span class="pill">Live</span></div><div class="split2"><div><strong>Render · Controller</strong><div class="mini"><div><span>CPU usage</span><strong id="renderCpu">—</strong></div><div><span>RAM usage</span><strong id="renderRam">—</strong></div><div><span>RAM limit / scope</span><strong id="renderRamLimit">—</strong></div></div></div><div><strong>Deplexo · Audio delivery</strong><div class="mini"><div><span>CPU usage</span><strong id="deplexoCpu">—</strong></div><div><span>RAM usage</span><strong id="deplexoRam">—</strong></div><div><span>Resource limit</span><strong id="deplexoResourceLimit">—</strong></div></div></div></div><p class="hint" id="resourceStatus">Waiting for live resource metrics…</p></div>
 <div class="card scan section"><div class="split"><strong>Indexing progress</strong><strong id="scanPercent" class="metric" style="font-size:19px">—</strong></div><div class="track"><div id="scanBar" class="bar"></div></div><div class="scanmeta"><span id="scanMessage">Waiting for scan status…</span><span id="scanDetail"></span></div></div>
 <div class="card section"><div class="sectionhead"><strong>Recent activity</strong><button class="quiet" data-goto="activity">View all →</button></div><div id="recent" class="activity muted">No activity yet.</div></div></section>
 <section id="sources" class="view"><div class="sectionhead"><div><strong>Telegram sources</strong><p class="sub">Add or remove channels and groups included in your library.</p></div><button id="sourceRefresh" class="quiet">↻ Refresh list</button></div><div class="card formcard"><strong>Add a source</strong><p class="sub">Your Telegram account must already have access to the source.</p><form id="add"><label class="label" for="channel">Channel ID, @username or t.me link</label><input class="input" id="channel" placeholder="-1001234567890 or @username" maxlength="200" required><label class="label">Initial indexing mode</label><label class="choice"><input type="radio" name="initialMode" value="all" checked><span><b>Index all audio</b><small>Keep every valid audio post on the first scan.</small></span></label><label class="choice"><input type="radio" name="initialMode" value="popular"><span><b>One-time popularity filter</b><small>Keep songs with more than 5 reactions OR views above channel average. Future uploads are always indexed without filters.</small></span></label><div class="split" style="margin-top:12px"><span class="hint">The initial scan starts automatically.</span><button id="submit" class="primary">＋ Add source</button></div></form><div id="addStatus" class="status" role="status"></div></div><div class="sectionhead section"><div><strong>Configured sources <span id="sourceLabel" class="muted"></span></strong><p class="sub">Song counts are shown separately for each channel.</p></div></div><div class="toolbar"><input id="sourceSearch" class="input search" placeholder="Search source name or ID…"><select id="sourceSort" class="input" style="width:auto"><option value="songs">Most songs</option><option value="name">Name A–Z</option></select></div><div id="channels" class="channels section"><div class="empty">Loading sources…</div></div><div class="note">Removing a source deletes its indexed songs and checkpoint. Copies from other channels remain.</div></section>
@@ -933,7 +973,31 @@ statusEl.title=JSON.stringify({usage:A.usage,liveStats:A.liveStats}).slice(0,400
 const age=Number(A.ageMs)||0;
 statusEl.textContent="Account API connected"+(age?" · updated "+dur(age)+" ago":"");
 };
-function renderStats(j){renderDeplexoAccount(j.deplexoAccount);const dl=j.delivery||{};if(dl.available){deliveryLast=dl;deliveryAt=Date.now()}else if(deliveryLast)j.delivery=Object.assign({},deliveryLast);stats=j;
+function metricValue(root,keys){
+const wanted=new Set(keys.map(k=>k.toLowerCase().replace(/[^a-z0-9]/g,"")));
+let found=null;
+const walk=(v,d=0)=>{if(found!==null||d>7||v==null)return;if(Array.isArray(v)){for(const x of v)walk(x,d+1);return}if(typeof v!=="object")return;for(const [k,x] of Object.entries(v)){const n=k.toLowerCase().replace(/[^a-z0-9]/g,"");if(wanted.has(n)&&(typeof x==="number"||typeof x==="string")){found=x;return}}for(const x of Object.values(v))walk(x,d+1)};
+walk(root);return found;
+}
+function renderResourceMetrics(j){
+const R=j.renderResources||{};
+$("#renderCpu").textContent=R.cpuLimitPercent!=null?R.cpuLimitPercent+"% of limit":R.cpuPercent!=null?R.cpuPercent+"% of one core":"Sampling…";
+$("#renderRam").textContent=R.memoryUsedBytes!=null?fmt(R.memoryUsedBytes):"Unavailable";
+$("#renderRamLimit").textContent=R.memoryLimitBytes?fmt(R.memoryLimitBytes)+" limit · "+(R.memoryPercent==null?R.scope||"container":R.memoryPercent+"% used"):((R.scope||"process")+" memory · limit unavailable");
+const L=j.deplexoAccount?.liveStats||null;
+const cpu=metricValue(L,["cpuPercent","cpu_pct","cpuUsagePercent","cpuUsage","cpu"]);
+const memUsed=metricValue(L,["memoryUsedBytes","memUsed","memoryUsed","memoryBytes","memory"]);
+const memLimit=metricValue(L,["memoryLimitBytes","memLimit","memoryLimit","memoryTotalBytes"]);
+const memPct=metricValue(L,["memoryPercent","memPct","memory_pct"]);
+const cpuLimit=metricValue(L,["cpuLimit","cpuLimitCores","cpu_limit","cpuQuota"]);
+const asNum=v=>v==null||v===""?null:Number(v);
+const c=asNum(cpu),mu=asNum(memUsed),ml=asNum(memLimit),mp=asNum(memPct);
+$("#deplexoCpu").textContent=c==null?"Unavailable":(c<=1&&String(cpu).includes(".")?(c*100).toFixed(1):c.toFixed(1))+"%";
+$("#deplexoRam").textContent=mu==null?"Unavailable":(/byte/i.test(String(memUsed))||mu>1024?fmt(mu):mu.toFixed(1)+" MB")+(mp!=null?" · "+mp.toFixed(1)+"%":"");
+$("#deplexoResourceLimit").textContent=[cpuLimit!=null?String(cpuLimit)+" CPU":null,ml!=null?fmt(ml)+" RAM":null].filter(Boolean).join(" · ")||"See plan limits";
+$("#resourceStatus").textContent="Render: "+(R.scope||"process")+" sample · Deplexo: "+(L?"live-stats API":"waiting for live-stats API");
+}
+function renderStats(j){renderDeplexoAccount(j.deplexoAccount);renderResourceMetrics(j);const dl=j.delivery||{};if(dl.available){deliveryLast=dl;deliveryAt=Date.now()}else if(deliveryLast)j.delivery=Object.assign({},deliveryLast);stats=j;
 const D=j.delivery||{},T=D.totals||{},done=(Number(j.completedStreams)||0)+(Number(T.completed)||0),cut=(Number(j.interruptedStreams)||0)+(Number(T.interrupted)||0),began=(Number(j.streamRequests)||0)+(Number(T.started)||0),uniq=D.uniqueTracks!=null?D.uniqueTracks:j.uniqueSongsStreamed;
 tween($("#songs"),[j.indexedSongs],a=>num(Math.round(a[0])));tween($("#librarySize"),[j.indexedBytes],a=>fmt(a[0]));tween($("#played"),[uniq],a=>num(Math.round(a[0])));tween($("#sourceCount"),[j.channels?.length],a=>num(Math.round(a[0])));tween($("#sent"),[j.bytesServed],a=>fmt(a[0]));
 renderDelivery(j,dl);
