@@ -296,6 +296,11 @@ test("home banner holds the live streaming panel and the activity tab shows Depl
   assert.ok(html.includes('D.cpu?.percentOfLimit'),"Deplexo CPU uses percent of container limit when available");
   assert.ok(html.includes('renderBytes/renderLimit*100'),"Render bandwidth percent uses monthly allowance");
   assert.ok(html.includes('deplexoBytes/deplexoLimit*100'),"Deplexo bandwidth percent uses monthly allowance");
+  const bandwidthFn=html.slice(html.indexOf("function renderBandwidth(j)"),html.indexOf("function renderStats(j)"));
+  assert.equal((html.match(/function renderBandwidth\(j\)/g)||[]).length,1,"bandwidth renderer must have a single definition");
+  assert.ok(bandwidthFn.includes('const el=$("#"+id)'),"bandwidth renderer must resolve bare element IDs");
+  assert.ok(bandwidthFn.includes('set("#renderBandwidthUsed"')&&bandwidthFn.includes('set("#deplexoBandwidthUsed"'),"bandwidth renderer must update both service counters");
+  assert.ok(!bandwidthFn.includes('$("#"+id)'),"selector must not prepend a second # to IDs");
   assert.ok(html.includes('s%=3600;let m=Math.floor(s/60);s%=60;return'),"uptime formatter must normalize seconds");
   assert.ok(html.includes('events(mergedEvents(stats),$("#allActivity"))'));
 });
