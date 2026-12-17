@@ -184,6 +184,40 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
     if (deplexoUsageInflight) await Promise.race([deplexoUsageInflight, new Promise((resolve) => setTimeout(resolve, deplexoUsageCache.value ? 150 : 900))]);
     return deplexoUsageCache.value ? { ...deplexoUsageCache.value, ageMs: Date.now() - deplexoUsageCache.goodAt } : { configured: true, available: false, pending: Boolean(deplexoUsageInflight) };
   };
+  const renderBandwidthCache = { value: null, checkedAt: 0 };
+  const readRenderMonthlyBandwidth = async () => {
+    if (!renderApiConfig.token) return { configured: false, available: false };
+    const now = new Date();
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const params = new URLSearchParams({ startTime: start.toISOString(), endTime: now.toISOString(), resource: renderApiConfig.serviceId });
+    try {
+      const response = await fetch("https://api.render.com/v1/metrics/bandwidth?" + params.toString(), {
+        headers: { Authorization: "Bearer " + renderApiConfig.token, Accept: "application/json" },
+        signal: AbortSignal.timeout(6500)
+      });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const body = await response.json();
+      const series = Array.isArray(body) ? body : body?.metrics || body?.data || [];
+      let bytes = 0, points = 0;
+      for (const item of series) {
+        if (item?.type && item.type !== "bandwidth_usage") continue;
+        const unit = String(item.unit || item.data?.[0]?.unit || "").toLowerCase();
+        const factor = unit === "bytes" || unit === "byte" || unit === "b" ? 1 : unit === "gb" || unit === "gib" ? (unit === "gib" ? 1024 ** 3 : 1000 ** 3) : unit === "kb" ? 1000 : unit === "kib" ? 1024 : unit === "gb" ? 1000 ** 3 : 1000 ** 2;
+        const rows = item.values || (item.data || []).flatMap((entry) => entry.values || []);
+        for (const point of rows) { const value = Number(point.value); if (Number.isFinite(value) && value > 0) { bytes += value * factor; points++; } }
+      }
+      return { configured: true, available: points > 0, bytes, points, startTime: start.toISOString(), endTime: now.toISOString(), source: "Render bandwidth metrics API" };
+    } catch (error) {
+      return { configured: true, available: false, error: error.name === "TimeoutError" ? "Render bandwidth metrics timed out" : error.message };
+    }
+  };
+  const cachedRenderBandwidth = async () => {
+    if (Date.now() - renderBandwidthCache.checkedAt > 60000) {
+      renderBandwidthCache.value = await readRenderMonthlyBandwidth();
+      renderBandwidthCache.checkedAt = Date.now();
+    }
+    return renderBandwidthCache.value || { configured: Boolean(renderApiConfig.token), available: false };
+  };
   const deliveryCache = { value: null, checkedAt: 0, goodAt: 0 };
   let deliveryInflight = null;
   const cachedDeliveryStats = async () => {
@@ -684,7 +718,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
           indexSource: source.snapshotRestored ? "Saved Messages export" : "local cache/current index",
           delivery: await cachedDeliveryStats(),
           deplexoAccount: await cachedDeplexoUsage(),
-          renderResources: await runtimeResources()
+          renderResources: await runtimeResources(),\n          renderBandwidth: await cachedRenderBandwidth()
         });
       } catch (e) {
         log("manager_stats_failed", { error: e.message }, true);
@@ -1197,10 +1231,10 @@ function accountBandwidthBytes(account){
  walk(root);candidates.sort((x,y)=>{const score=x=>/(month|monthly|account)/i.test(x.path)?2:1;return score(y)-score(x)});return candidates[0]||null;
 }
 function renderBandwidth(j){
- const renderBytes=Math.max(0,Number(j.bytesServed)||0),deplexoProcessBytes=Math.max(0,Number(j.delivery?.totals?.bytesOut)||0),deplexoAccount=accountBandwidthBytes(j.deplexoAccount),renderLimit=5*1000**3,deplexoLimit=100*1000**3;
+ const renderProcessBytes=Math.max(0,Number(j.bytesServed)||0),renderBytes=j.renderBandwidth?.available?Math.max(0,Number(j.renderBandwidth.bytes)||0):renderProcessBytes,deplexoProcessBytes=Math.max(0,Number(j.delivery?.totals?.bytesOut)||0),deplexoAccount=accountBandwidthBytes(j.deplexoAccount),renderLimit=5*1000**3,deplexoLimit=100*1000**3;
  const set=(id,value)=>{const el=$("#"+id);if(el)el.textContent=value};
  const deplexoBytes=deplexoAccount?.bytes??deplexoProcessBytes;
- set("renderBandwidthUsed",fmt(renderBytes)+" / 5 GB · since restart");
+ set("renderBandwidthUsed",fmt(renderBytes)+" / 5 GB"+(j.renderBandwidth?.available?" · provider monthly":" · process since restart"));
  set("deplexoBandwidthUsed",fmt(deplexoBytes)+" / 100 GB"+(deplexoAccount?" · account monthly":" · process since restart"));
  set("renderBandwidthPercent",(renderBytes/renderLimit*100).toFixed(2)+"% of 5 GB");
  set("deplexoBandwidthPercent",(deplexoBytes/deplexoLimit*100).toFixed(2)+"% of 100 GB");
