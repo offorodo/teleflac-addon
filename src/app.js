@@ -1131,11 +1131,11 @@ if(Number.isFinite(renderUsed)&&renderUsed>0){
  set("renderRamDetail",mb(renderUsed)+" / "+(renderLimit>0?mb(renderLimit):"—")+" MB");
 }else{set("renderRam","Unavailable");set("renderRamDetail","RAM sample unavailable")}
 const cpuMetric=metricEntry(L,["cpuPercent","cpu_percent","cpu_pct","cpuUsagePercent","cpuUsage","cpu"]);
-const cpuValue=cpuMetric?Number(cpuMetric.value):Number(D.cpuPercent??D.cpu?.percent);
-const cpuIsPercent=cpuMetric?.key.includes("percent")||cpuMetric?.key.endsWith("pct")||D.cpuPercent!=null||D.cpu?.percent!=null;
+const cpuValue=cpuMetric?Number(cpuMetric.value):Number(D.cpu?.percentOfLimit??D.cpuPercent??D.cpu?.percent);
+const cpuIsPercent=cpuMetric?.key.includes("percent")||cpuMetric?.key.endsWith("pct")||D.cpu?.percentOfLimit!=null||D.cpuPercent!=null||D.cpu?.percent!=null;
 const deplexoCpu=Number.isFinite(cpuValue)?(cpuIsPercent?cpuValue:cpuValue<=1?cpuValue*100:cpuValue):null;
 set("deplexoCpu",deplexoCpu==null?"Unavailable":deplexoCpu.toFixed(1)+"%");
-set("deplexoCpuDetail",deplexoCpu==null?"CPU sample unavailable":"process CPU · limit not exposed");
+set("deplexoCpuDetail",deplexoCpu==null?"CPU sample unavailable":D.cpu?.limitCores?D.cpu.limitCores.toFixed(2)+" CPU core limit":"container CPU limit unavailable");
 const memory=D.memory||{};
 const memoryMetric=metricEntry(L,["rssMB","memoryUsedMB","memory_usage_mb","memoryUsedBytes","memory_usage_bytes","memUsed","memoryUsed","memoryBytes","memory_mb"]);
 const memoryValue=memory.rssMB!=null?Number(memory.rssMB):memoryMetric?Number(memoryMetric.value):null;
@@ -1151,7 +1151,7 @@ else{
  set("deplexoRam",pct==null?"Unavailable":pct.toFixed(0)+"%");
  set("deplexoRamDetail",mb(usedBytes)+" / "+(limitBytes>0?mb(limitBytes):"—")+" MB");
 }
-set("resourceStatus","RAM shows container usage where exposed; Deplexo CPU is process CPU because its container CPU quota is not exposed.");
+set("resourceStatus","Percentages show usage against each container limit where the provider exposes that limit. Transfer counters are estimates since each service restart.");
 }
 function renderBandwidth(j){const renderBytes=Math.max(0,Number(j.bytesServed)||0),deplexoBytes=Math.max(0,Number(j.delivery?.totals?.bytesOut)||0),renderLimit=5*1000**3,deplexoLimit=100*1000**3;const set=(id,value)=>{const el=$("#"+id);if(el)el.textContent=value};set("renderBandwidthUsed",fmt(renderBytes)+" / 5 GB");set("deplexoBandwidthUsed",fmt(deplexoBytes)+" / 100 GB");set("renderBandwidthPercent",(renderBytes/renderLimit*100).toFixed(2)+"%");set("deplexoBandwidthPercent",(deplexoBytes/deplexoLimit*100).toFixed(2)+"%");}
 function renderBandwidth(j){const renderBytes=Math.max(0,Number(j.bytesServed)||0),deplexoBytes=Math.max(0,Number(j.delivery?.totals?.bytesOut)||0),renderLimit=5*1000**3,deplexoLimit=100*1000**3;const set=(id,value)=>{const el=$(id);if(el)el.textContent=value};set("#renderBandwidthUsed",fmt(renderBytes));set("#deplexoBandwidthUsed",fmt(deplexoBytes));set("#renderBandwidthPercent",(renderBytes/renderLimit*100).toFixed(3)+"% of 5 GB");set("#deplexoBandwidthPercent",(deplexoBytes/deplexoLimit*100).toFixed(3)+"% of 100 GB");}
