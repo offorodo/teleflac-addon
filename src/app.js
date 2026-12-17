@@ -1207,19 +1207,20 @@ if(Number.isFinite(renderUsed)&&renderUsed>0){
 }else{set("renderRam","Unavailable");set("renderRamDetail","RAM sample unavailable")}
 const cpuMetric=metricEntry(L,["cpuPercent","cpu_percent","cpu_pct","cpuUsagePercent","cpuUsedCores","cpuUsageCores","cpuCoresUsed","cpuUsage","cpu"]);
 const cpuLimitMetric=metricEntry(L,["cpuLimitCores","cpuMaxCores","cpuQuotaCores","maxCpuCores"]);
-const cpuValue=cpuMetric?Number(cpuMetric.value):Number(D.cpu?.usedCores??D.cpu?.usageCores??D.cpu?.percentOfLimit??D.cpuPercent??D.cpu?.percent);
-const cpuLimit=Number(D.cpu?.limitCores??(cpuLimitMetric?cpuLimitMetric.value:null));
-const cpuIsPercent=cpuMetric?.key.includes("percent")||cpuMetric?.key.endsWith("pct")||D.cpu?.percentOfLimit!=null||D.cpuPercent!=null||D.cpu?.percent!=null;
+const cpuObject=L.cpu||L.resources?.cpu||D.cpu||{};
+const cpuValue=Number(cpuObject.usedCores??cpuObject.usageCores??cpuObject.usage??cpuObject.current??(cpuMetric?cpuMetric.value:undefined)??D.cpuPercent??D.cpu?.percentOfLimit??D.cpu?.percent);
+const cpuLimit=Number(cpuObject.limitCores??cpuObject.maxCores??cpuObject.limit??D.cpu?.limitCores??(cpuLimitMetric?cpuLimitMetric.value:null));
+const cpuIsPercent=cpuMetric?.key.includes("percent")||cpuMetric?.key.endsWith("pct")||cpuObject.percent!=null||D.cpu?.percentOfLimit!=null||D.cpuPercent!=null||D.cpu?.percent!=null;
 const deplexoCpu=Number.isFinite(cpuValue)?(Number.isFinite(cpuLimit)&&cpuLimit>0&&!cpuIsPercent?cpuValue/cpuLimit*100:(cpuIsPercent?cpuValue:cpuValue<=1?cpuValue*100:cpuValue)):null;
 set("deplexoCpu",deplexoCpu==null?"Unavailable":deplexoCpu.toFixed(2)+"%");
 set("deplexoCpuDetail",deplexoCpu==null?"CPU sample unavailable":Number.isFinite(cpuLimit)&&cpuLimit>0?cpuLimit.toFixed(2)+" vCPU max":"container CPU limit unavailable");
-const memory=D.memory||{};
+const memory=D.memory||L.memory||L.resources?.memory||{};
 const memoryMetric=metricEntry(L,["rssMB","memoryUsedMB","memory_usage_mb","memoryUsedBytes","memory_usage_bytes","memUsed","memoryUsed","memoryBytes","memory_mb"]);
-const memoryValue=memory.rssMB!=null?Number(memory.rssMB):memoryMetric?Number(memoryMetric.value):null;
-const memoryIsBytes=memory.rssMB==null&&memoryMetric?.key.toLowerCase().includes("byte");
+const memoryValue=Number(memory.rssMB??memory.usedMB??memory.usageMB??memory.usedBytes??memory.usageBytes??(memoryMetric?memoryMetric.value:undefined));
+const memoryIsBytes=memory.usedBytes!=null||memory.usageBytes!=null||(memory.rssMB==null&&memory.usedMB==null&&memory.usageMB==null&&memoryMetric?.key.toLowerCase().includes("byte"));
 const limitMetric=metricEntry(L,["memoryLimitMB","memory_limit_mb","memoryLimitBytes","memory_limit_bytes","memLimit","memoryLimit","memoryTotalBytes","limitBytes"]);
-const limitValue=memory.limitBytes!=null?Number(memory.limitBytes):limitMetric?Number(limitMetric.value):null;
-const limitIsBytes=memory.limitBytes!=null||limitMetric?.key.toLowerCase().includes("byte");
+const limitValue=Number(memory.limitBytes??memory.limitMB??memory.maxMB??(limitMetric?limitMetric.value:undefined));
+const limitIsBytes=memory.limitBytes!=null||(memory.limitMB==null&&memory.maxMB==null&&limitMetric?.key.toLowerCase().includes("byte"));
 if(memoryValue==null||!Number.isFinite(memoryValue)){set("deplexoRam","Unavailable");set("deplexoRamDetail","RAM sample unavailable")}
 else{
  const usedBytes=memoryIsBytes?memoryValue:memoryValue*1048576;
