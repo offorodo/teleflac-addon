@@ -15,12 +15,24 @@ You choose which Telegram sources to use. TeleFLAC indexes their audio files and
 
 ## How it works
 
-TeleFLAC uses two small services:
+TeleFLAC uses two services. Render manages the library; Deplexo delivers the audio.
 
-- **Render:** manages Telegram sources, indexing, search and the BitChord add-on.
-- **Deplexo:** handles audio delivery, helping reduce bandwidth used by Render.
+```mermaid
+flowchart TD
+    U[You] -->|Choose Telegram sources| R[Render controller]
+    T[Your Telegram chats and channels] -->|Scan and index| R
+    B[BitChord] -->|Search tracks| R
+    R -->|Track results and secure playback link| B
+    B -->|Request audio| D[Deplexo delivery]
+    D -->|Fetch audio from Telegram| T
+    D -->|Stream audio bytes| B
+```
 
-BitChord itself is not modified.
+- **Render:** source management, scanning, indexing, search and secure playback links.
+- **Deplexo:** fetches and streams audio to BitChord.
+- **BitChord:** stays unchanged; it uses the Render add-on and plays the returned stream.
+
+This split keeps most audio traffic off Render.
 
 ## What you need
 
