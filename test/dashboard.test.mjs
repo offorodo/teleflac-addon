@@ -62,6 +62,8 @@ test("dashboard page and stats endpoint load",async()=>{
   assert.equal(stats.snapshotRestored,true);
   assert.equal(stats.snapshotImportBytes,1234);
   assert.equal(stats.indexSource,"Saved Messages export");
+  assert.equal(typeof stats.renderResources.cpuPercent,"number");
+  assert.ok(stats.renderResources.memoryUsedBytes>0);
 });
 
 test("dashboard favicon and deployment monitor endpoints are present",async()=>{
@@ -241,6 +243,10 @@ test("home banner holds the live streaming panel and the activity tab shows Depl
   assert.match(hero,/Export report/);
   const overview=html.slice(html.indexOf('<section id="overview"'),html.indexOf('<section id="sources"'));
   assert.doesNotMatch(overview,/id="currentTracks"/);
+  assert.doesNotMatch(overview,/id="renderCpu"|id="deplexoCpu"|CPU &amp; RAM usage/);
   for(const id of ["songs","librarySize","sourceCount","played","totalAudioBytes","deliveryBytes","deliveryStreams","sent","streams","searches","uptime","scanBar","recent"])assert.match(overview,new RegExp('id="'+id+'"'),id);
+  const deployments=html.slice(html.indexOf('<section id="deployments"'),html.indexOf('<section id="activity"'));
+  for(const id of ["renderCpu","renderRam","renderRamLimit","deplexoCpu","deplexoRam","deplexoResourceLimit","renderDeployLogs","deplexoDeployLogs"])assert.ok(deployments.includes('id="'+id+'"'),"missing deployments control "+id);
+  assert.ok(html.includes('s%=3600;let m=Math.floor(s/60);s%=60;return'),"uptime formatter must normalize seconds");
   assert.ok(html.includes('events(mergedEvents(stats),$("#allActivity"))'));
 });
