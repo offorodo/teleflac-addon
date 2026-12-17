@@ -915,12 +915,11 @@ button.quiet,.quiet{background:transparent!important;border-color:transparent!im
 </div>
 <div class="split2 section">
 <div class="card panel"><div class="sectionhead"><div><strong>Streaming &amp; bandwidth</strong><p class="sub">Audio is delivered straight to your player by Deplexo</p></div></div>
-<div class="bigfig"><div class="kicker">Total audio transferred</div><div id="totalAudioBytes" class="metric skel">—</div><div class="hint">Render plus Deplexo audio bytes</div></div>
-<div class="mini"><div><span>Streamed by Deplexo</span><strong id="deliveryBytes" class="skel">—</strong></div><div><span>Served by Render</span><strong id="sent">—</strong></div><div><span>Streams · done / started</span><strong id="streams">—</strong></div><div><span>Deplexo streams</span><strong id="deliveryStreams" class="skel">—</strong></div><div><span>Deplexo account bandwidth</span><strong id="accountBandwidth">Checking…</strong></div><div><span>Account usage status</span><strong id="accountUsageStatus">Waiting for API</strong></div></div></div>
+<div class="bigfig"><div class="kicker">Total audio transferred</div><div id="totalAudioBytes" class="metric skel">—</div><div class="hint">Render direct delivery plus Deplexo delivery-process bytes; counters reset when their service restarts.</div></div>
+<div class="mini"><div><span>Streamed by Deplexo</span><strong id="deliveryBytes" class="skel">—</strong></div><div><span>Served directly by Render</span><strong id="sent">—</strong></div><div><span>Streams · done / started</span><strong id="streams">—</strong></div><div><span>Deplexo streams</span><strong id="deliveryStreams" class="skel">—</strong></div><div><span>Deplexo account bandwidth</span><strong id="accountBandwidth">Checking…</strong></div><div><span>Account usage status</span><strong id="accountUsageStatus">Waiting for API</strong></div></div></div>
 <div class="card panel"><div class="sectionhead"><div><strong>Service &amp; storage</strong><p class="sub">Health of this Render service</p></div><span id="backup" class="pill">Checking…</span></div>
-<div class="row"><span class="muted">Telegram connection</span><strong id="telegram">—</strong></div><div class="row"><span class="muted">Service uptime</span><strong id="uptime">—</strong></div><div class="row"><span class="muted">Search requests</span><strong id="searches">—</strong></div><div class="row"><span class="muted">Audio data</span><strong id="storageAudio">—</strong></div><div class="row"><span class="muted">Index records</span><strong id="storageRecords">—</strong></div><div class="row"><span class="muted">Saved Messages snapshot</span><strong id="snapshot">—</strong></div><p class="hint">The snapshot is the durable recovery copy for Render Free restarts.</p></div>
+<div class="row"><span class="muted">Telegram connection</span><strong id="telegram">—</strong></div><div class="row"><span class="muted">Service uptime</span><strong id="uptime">—</strong></div><div class="row"><span class="muted">Search requests</span><strong id="searches">—</strong></div><div class="row"><span class="muted">Indexed source size</span><strong id="storageAudio">—</strong></div><div class="row"><span class="muted">Index records</span><strong id="storageRecords">—</strong></div><div class="row"><span class="muted">Saved Messages snapshot</span><strong id="snapshot">—</strong></div><p class="hint">The snapshot is the durable recovery copy for Render Free restarts.</p></div>
 </div>
-<div class="card panel section"><div class="sectionhead"><div><strong>CPU &amp; RAM usage</strong><p class="sub">Live resource use for both hosting services</p></div><span class="pill">Live</span></div><div class="split2"><div><strong>Render · Controller</strong><div class="mini"><div><span>CPU usage</span><strong id="renderCpu">—</strong></div><div><span>RAM usage</span><strong id="renderRam">—</strong></div><div><span>RAM limit / scope</span><strong id="renderRamLimit">—</strong></div></div></div><div><strong>Deplexo · Audio delivery</strong><div class="mini"><div><span>CPU usage</span><strong id="deplexoCpu">—</strong></div><div><span>RAM usage</span><strong id="deplexoRam">—</strong></div><div><span>Resource limit</span><strong id="deplexoResourceLimit">—</strong></div></div></div></div><p class="hint" id="resourceStatus">Waiting for live resource metrics…</p></div>
 <div class="card scan section"><div class="split"><strong>Indexing progress</strong><strong id="scanPercent" class="metric" style="font-size:19px">—</strong></div><div class="track"><div id="scanBar" class="bar"></div></div><div class="scanmeta"><span id="scanMessage">Waiting for scan status…</span><span id="scanDetail"></span></div></div>
 <div class="card section"><div class="sectionhead"><strong>Recent activity</strong><button class="quiet" data-goto="activity">View all →</button></div><div id="recent" class="activity muted">No activity yet.</div></div></section>
 <section id="sources" class="view"><div class="sectionhead"><div><strong>Telegram sources</strong><p class="sub">Add or remove channels and groups included in your library.</p></div><button id="sourceRefresh" class="quiet">↻ Refresh list</button></div><div class="card formcard"><strong>Add a source</strong><p class="sub">Your Telegram account must already have access to the source.</p><form id="add"><label class="label" for="channel">Channel ID, @username or t.me link</label><input class="input" id="channel" placeholder="-1001234567890 or @username" maxlength="200" required><label class="label">Initial indexing mode</label><label class="choice"><input type="radio" name="initialMode" value="all" checked><span><b>Index all audio</b><small>Keep every valid audio post on the first scan.</small></span></label><label class="choice"><input type="radio" name="initialMode" value="popular"><span><b>One-time popularity filter</b><small>Keep songs with more than 5 reactions OR views above channel average. Future uploads are always indexed without filters.</small></span></label><div class="split" style="margin-top:12px"><span class="hint">The initial scan starts automatically.</span><button id="submit" class="primary">＋ Add source</button></div></form><div id="addStatus" class="status" role="status"></div></div><div class="sectionhead section"><div><strong>Configured sources <span id="sourceLabel" class="muted"></span></strong><p class="sub">Song counts are shown separately for each channel.</p></div></div><div class="toolbar"><input id="sourceSearch" class="input search" placeholder="Search source name or ID…"><select id="sourceSort" class="input" style="width:auto"><option value="songs">Most songs</option><option value="name">Name A–Z</option></select></div><div id="channels" class="channels section"><div class="empty">Loading sources…</div></div><div class="note">Removing a source deletes its indexed songs and checkpoint. Copies from other channels remain.</div></section>
@@ -934,7 +933,7 @@ button.quiet,.quiet{background:transparent!important;border-color:transparent!im
 <div class="sectionhead section"><button id="songPrev" class="quiet">← Previous</button><span id="songPage" class="muted">Page 1</span><button id="songNext" class="quiet">Next →</button></div>
 <div id="songStatus" class="status" role="status"></div>
 </div></section>
-<section id="deployments" class="view"><div class="sectionhead"><div><strong>Deployment monitor</strong><p class="sub">Build and runtime output from both hosting services. Refreshes every 10 seconds while this tab is open.</p></div><button id="deploymentRefresh" class="quiet">↻ Refresh logs</button></div><div class="deploygrid"><div class="card deploypanel"><div class="sectionhead"><div><strong>Render · Controller</strong><div id="renderDeployStatus" class="deploystatus">Waiting for API</div></div><span class="pill">Render</span></div><div id="renderDeployMeta" class="deploymeta">Latest deployment and commit details</div><pre id="renderDeployLogs" class="logbox">Waiting for Render logs…</pre></div><div class="card deploypanel"><div class="sectionhead"><div><strong>Deplexo · Audio delivery</strong><div id="deplexoDeployStatus" class="deploystatus">Waiting for API</div></div><span class="pill">Deplexo</span></div><div id="deplexoDeployMeta" class="deploymeta">Latest deployment and commit details</div><pre id="deplexoDeployLogs" class="logbox">Waiting for Deplexo logs…</pre></div></div><p id="deploymentHelp" class="hint section">Credentials stay on the server. Render requires RENDER_API_KEY; Deplexo requires DEPLEXO_TOKEN with app:read and logs:read permissions.</p></section>
+<section id="deployments" class="view"><div class="sectionhead"><div><strong>Deployment monitor</strong><p class="sub">Build and runtime output from both hosting services. Refreshes every 10 seconds while this tab is open.</p></div><button id="deploymentRefresh" class="quiet">↻ Refresh logs</button></div><div class="card panel section"><div class="sectionhead"><div><strong>Live resource usage</strong><p class="sub">CPU and RAM samples for the two running containers.</p></div><span class="pill">Live</span></div><div class="split2"><div><strong>Render · Controller</strong><div class="mini"><div><span>CPU usage</span><strong id="renderCpu">—</strong></div><div><span>RAM usage</span><strong id="renderRam">—</strong></div><div><span>RAM limit / scope</span><strong id="renderRamLimit">—</strong></div></div></div><div><strong>Deplexo · Audio delivery</strong><div class="mini"><div><span>CPU usage</span><strong id="deplexoCpu">—</strong></div><div><span>RAM usage</span><strong id="deplexoRam">—</strong></div><div><span>Resource limit</span><strong id="deplexoResourceLimit">—</strong></div></div></div></div><p class="hint" id="resourceStatus">Waiting for live resource metrics…</p></div><div class="deploygrid"><div class="card deploypanel"><div class="sectionhead"><div><strong>Render · Controller</strong><div id="renderDeployStatus" class="deploystatus">Waiting for API</div></div><span class="pill">Render</span></div><div id="renderDeployMeta" class="deploymeta">Latest deployment and commit details</div><pre id="renderDeployLogs" class="logbox">Waiting for Render logs…</pre></div><div class="card deploypanel"><div class="sectionhead"><div><strong>Deplexo · Audio delivery</strong><div id="deplexoDeployStatus" class="deploystatus">Waiting for API</div></div><span class="pill">Deplexo</span></div><div id="deplexoDeployMeta" class="deploymeta">Latest deployment and commit details</div><pre id="deplexoDeployLogs" class="logbox">Waiting for Deplexo logs…</pre></div></div><p id="deploymentHelp" class="hint section">Credentials stay on the server. Render requires RENDER_API_KEY; Deplexo requires DEPLEXO_TOKEN with app:read and logs:read permissions.</p></section>
 <section id="activity" class="view"><div class="sectionhead"><div><strong>Activity & diagnostics</strong><p class="sub">Search, playback and service status during this process uptime.</p></div><button id="activityRefresh" class="quiet">↻ Refresh</button></div><div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="card"><div class="kicker">Successful streams</div><div id="completed" class="metric">—</div></div><div class="card"><div class="kicker">Interrupted streams</div><div id="interrupted" class="metric">—</div></div><div class="card"><div class="kicker">Indexing state</div><div id="indexState" class="metric" style="font-size:18px">—</div></div></div><div class="card section"><div class="sectionhead"><strong>Recent events</strong><span class="hint">Auto-refreshes every 3 seconds · includes Deplexo deliveries</span></div><div id="allActivity" class="activity"></div></div><div class="card section"><strong>Diagnostics</strong><div class="row"><span class="muted">Telegram connection</span><strong id="diagTelegram">—</strong></div><div class="row"><span class="muted">Index ready</span><strong id="diagReady">—</strong></div><div class="row"><span class="muted">Remote snapshot</span><strong id="diagSnapshot">—</strong></div><div class="row"><span class="muted">Process uptime</span><strong id="diagUptime">—</strong></div><div class="row"><span class="muted">Deplexo delivery</span><strong id="diagDeplexo">—</strong></div><div class="row"><span class="muted">Deplexo streams now</span><strong id="diagDeplexoStreams">—</strong></div><div class="row"><span class="muted">Failed / busy-rejected streams</span><strong id="diagDeplexoFail">—</strong></div><div class="row"><span class="muted">Deplexo uptime · memory</span><strong id="diagDeplexoUp">—</strong></div><p class="hint">Export report downloads stats and recent events only. It never includes your Telegram session or manager secret.</p></div></section>
 <section id="settings" class="view"><div class="sectionhead"><div><strong>Usage settings</strong><p class="sub">Estimate remaining bandwidth against a monthly allowance you enter.</p></div></div><div class="card formcard"><strong>Bandwidth planning</strong><label class="label" for="budget">Deplexo monthly transfer allowance (GB)</label><div class="toolbar"><input id="budget" class="input budget" type="number" min="0.1" step="0.1" placeholder="e.g. 100"><button id="saveBudget" class="primary">Save allowance</button></div><div class="section split"><span class="muted">Estimated remaining</span><strong id="remaining">Not configured</strong></div><div class="track"><div id="budgetBar" class="bar"></div></div><p id="budgetNote" class="hint">Enter your monthly allowance to see an estimate.</p><div class="note">This estimate uses Deplexo's reported audio bytes since its last process restart. It is not an exact monthly account meter: Deplexo's own dashboard/usage page is authoritative for the shared 100 GB account allowance.</div></div><div class="card section"><strong>Indexing behavior</strong><div class="row"><span class="muted">Scheduled scans</span><strong>Incremental</strong></div><div class="row"><span class="muted">New audio uploads</span><strong>All valid audio included</strong></div><div class="row"><span class="muted">Popularity filter</span><strong>Initial scan only</strong></div><div class="row"><span class="muted">Recovery snapshot</span><strong>Telegram Saved Messages</strong></div><p class="hint">Manual scan checks for new posts; it does not intentionally rebuild or clear the existing index.</p></div></section><footer class="footer">TeleFLAC · Private manager · Process-local counters reset after restart</footer></main>
 <style>
@@ -948,7 +947,7 @@ button.quiet,.quiet{background:transparent!important;border-color:transparent!im
 @media(prefers-reduced-motion:reduce){.skel{animation:none}}
 </style>
 <script>
-const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];let stats=null,channels=[];const fmt=n=>{n=Number(n)||0;const u=["B","KB","MB","GB","TB"];let i=0;while(n>=1024&&i<u.length-1){n/=1024;i++}return n.toFixed(i?2:0)+" "+u[i]},num=n=>(Number(n)||0).toLocaleString(),dur=ms=>{let s=Math.floor((Number(ms)||0)/1000),d=Math.floor(s/86400);s%=86400;let h=Math.floor(s/3600);s%=3600;let m=Math.floor(s/60);return d?d+"d "+h+"h":h?h+"h "+m+"m":m?m+"m "+s+"s":s+"s"};
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];let stats=null,channels=[];const fmt=n=>{n=Number(n)||0;const u=["B","KB","MB","GB","TB"];let i=0;while(n>=1024&&i<u.length-1){n/=1024;i++}return n.toFixed(i?2:0)+" "+u[i]},num=n=>(Number(n)||0).toLocaleString(),dur=ms=>{let s=Math.floor((Number(ms)||0)/1000),d=Math.floor(s/86400);s%=86400;let h=Math.floor(s/3600);s%=3600;let m=Math.floor(s/60);s%=60;return d?d+"d "+h+"h":h?h+"h "+m+"m":m?m+"m "+s+"s":s+"s"};
 const managerAdminBase=location.pathname.slice(0,location.pathname.lastIndexOf("/manage"))+"/admin/";
 window.addEventListener("error",e=>{const h=document.querySelector("#health");if(h)h.textContent="Dashboard script error: "+(e.message||"unknown error")});
 window.addEventListener("unhandledrejection",e=>{const h=document.querySelector("#health");if(h)h.textContent="Dashboard request error: "+(e.reason?.message||String(e.reason||"unknown error"))});
@@ -1044,20 +1043,37 @@ function renderDeplexoAccount(A){
 const bytesEl=$("#accountBandwidth"),statusEl=$("#accountUsageStatus");
 if(!A||A.configured===false){bytesEl.textContent="Not configured";statusEl.textContent="Add DEPLEXO_TOKEN + DEPLEXO_APP_ID";return}
 if(!A.available){bytesEl.textContent=A.pending?"Loading…":"Unavailable";statusEl.textContent=A.error||A.errors?.usage||A.errors?.liveStats||"Check app:read scope and API credentials";return}
-const roots=[A.usage,A.liveStats].filter(Boolean),found=[];
-const visit=(value,path="",depth=0)=>{
-if(depth>6||value==null)return;
-if(Array.isArray(value)){value.slice(0,30).forEach((v,i)=>visit(v,path+"["+i+"]",depth+1));return}
-if(typeof value==="object"){for(const [k,v] of Object.entries(value)){const p=path?path+"."+k:k;if(/(bandwidth|transfer|egress|bytes.?out|outbound.?bytes|network.?out|bytes.?used|used.?bytes)/i.test(k)){if(typeof v==="number"||typeof v==="string")found.push({key:p,value:v});else visit(v,p,depth+1)}else if(typeof v==="object")visit(v,p,depth+1)}}
+const roots=[A.usage,A.liveStats].filter(Boolean),entries=[];
+const walk=(value,path="",depth=0)=>{
+if(depth>8||value==null)return;
+if(Array.isArray(value)){value.slice(0,50).forEach((v,i)=>walk(v,path+"["+i+"]",depth+1));return}
+if(typeof value!=="object")return;
+for(const [key,v] of Object.entries(value)){
+const p=path?path+"."+key:key;
+if(v&&typeof v==="object"){walk(v,p,depth+1);continue}
+if(typeof v!=="number"&&typeof v!=="string")continue;
+if(!/(bandwidth|transfer|egress|traffic|network|outbound|bytes|quota|allowance)/i.test(p))continue;
+entries.push({path:p,key:String(key).toLowerCase(),value:v});
+}
 };
-roots.forEach((v,i)=>visit(v,i===0?"usage":"liveStats"));
-const unique=found.filter((x,i)=>found.findIndex(y=>y.key===x.key)===i);
-if(unique.length){bytesEl.textContent=unique.slice(0,2).map(x=>typeof x.value==="number"&&/bytes/i.test(x.key)?fmt(x.value):String(x.value)).join(" · ")}
-else bytesEl.textContent="See API details";
+roots.forEach((v,i)=>walk(v,i===0?"usage":"liveStats"));
+const label=e=>/(remaining|available)/i.test(e.path)?"remaining":/(limit|quota|allowance|included|cap)/i.test(e.path)?"limit":/(used|consumed|usage|total|egress|outbound)/i.test(e.path)?"used":"other";
+const display=e=>{
+const n=Number(e.value),p=e.path.toLowerCase();
+if(typeof e.value==="string"&&!Number.isFinite(n))return e.value;
+if(/bytes|_b$|byte/i.test(p))return fmt(n);
+if(/terabytes|\btb\b/i.test(p))return n+" TB";
+if(/gigabytes|\bgb\b/i.test(p))return n+" GB";
+if(/megabytes|\bmb\b/i.test(p))return n+" MB";
+return String(e.value);
+};
+const chosen=[];
+for(const kind of ["used","limit","remaining"]){const item=entries.find(e=>label(e)===kind);if(item)chosen.push((kind==="used"?"Used":kind==="limit"?"Limit":"Remaining")+" "+display(item))}
+bytesEl.textContent=chosen.length?chosen.join(" · "):"Usage data received";
 statusEl.title=JSON.stringify({usage:A.usage,liveStats:A.liveStats}).slice(0,4000);
 const age=Number(A.ageMs)||0;
-statusEl.textContent="Account API connected"+(age?" · updated "+dur(age)+" ago":"");
-};
+statusEl.textContent="Account API connected"+(age?" · updated "+dur(age)+" ago":"")+(chosen.length?"":" · bandwidth fields not identified in response");
+}
 function metricEntry(root,keys){
 const wanted=new Set(keys.map(k=>k.toLowerCase().replace(/[^a-z0-9]/g,"")));
 let found=null;
@@ -1066,23 +1082,24 @@ walk(root);return found;
 }
 function renderResourceMetrics(j){
 const R=j.renderResources||{};
-$("#renderCpu").textContent=R.cpuLimitPercent!=null?R.cpuLimitPercent+"% of limit":R.cpuPercent!=null?R.cpuPercent+"% of one core":"Sampling…";
+$("#renderCpu").textContent=R.cpuLimitPercent!=null?R.cpuLimitPercent+"% of limit":R.cpuPercent!=null?R.cpuPercent+"% of one core":"Unavailable";
 $("#renderRam").textContent=R.memoryUsedBytes!=null?fmt(R.memoryUsedBytes):"Unavailable";
 $("#renderRamLimit").textContent=R.memoryLimitBytes?fmt(R.memoryLimitBytes)+" limit · "+(R.memoryPercent==null?R.scope||"container":R.memoryPercent+"% used"):((R.scope||"process")+" memory · limit unavailable");
-const L=j.deplexoAccount?.liveStats||null;
-const cpu=metricEntry(L,["cpuPercent","cpu_percent","cpu_pct","cpuUsagePercent","cpuUsage","cpu"]);
-const memUsed=metricEntry(L,["memoryUsedBytes","memory_usage_bytes","memUsed","memoryUsed","memoryBytes","memory_mb","memory"]);
-const memLimit=metricEntry(L,["memoryLimitBytes","memory_limit_bytes","memLimit","memoryLimit","memoryTotalBytes","memory_limit_mb"]);
-const memPct=metricEntry(L,["memoryPercent","memory_percent","memPct","memory_pct"]);
-const cpuLimit=metricEntry(L,["cpuLimit","cpu_limit","cpuLimitCores","cpuQuota"]);
-const numeric=e=>e==null||e.value===""?null:Number(e.value);
-const c=numeric(cpu),mu=numeric(memUsed),ml=numeric(memLimit),mp=numeric(memPct),cl=numeric(cpuLimit);
-const cpuIsPercent=cpu?.key.includes("percent")||cpu?.key.endsWith("pct");
-$("#deplexoCpu").textContent=c==null?"Unavailable":(cpuIsPercent?c:(c<=1?c*100:c)).toFixed(1)+"%";
-const memoryText=(entry,value)=>entry==null?"Unavailable":entry.key.includes("byte")?fmt(value):value.toFixed(1)+" MB";
-$("#deplexoRam").textContent=memoryText(memUsed,mu)+(mp!=null?" · "+mp.toFixed(1)+"%":"");
-$("#deplexoResourceLimit").textContent=[cl!=null?cl+" CPU":null,ml!=null?memoryText(memLimit,ml):null].filter(Boolean).join(" · ")||"See plan limits";
-$("#resourceStatus").textContent="Render: "+(R.scope||"process")+" sample · Deplexo: "+(L?"live-stats API":"waiting for live-stats API");
+const D=j.delivery||{},L=j.deplexoAccount?.liveStats||{};
+const cpuMetric=metricEntry(L,["cpuPercent","cpu_percent","cpu_pct","cpuUsagePercent","cpuUsage","cpu"]);
+const cpuValue=cpuMetric?Number(cpuMetric.value):Number(D.cpuPercent??D.cpu?.percent);
+const cpuIsPercent=cpuMetric?.key.includes("percent")||cpuMetric?.key.endsWith("pct")||D.cpuPercent!=null||D.cpu?.percent!=null;
+const memory=D.memory||{};
+const memoryMetric=metricEntry(L,["rssMB","memoryUsedMB","memory_usage_mb","memoryUsedBytes","memory_usage_bytes","memUsed","memoryUsed","memoryBytes","memory_mb"]);
+const memoryValue=memory.rssMB!=null?Number(memory.rssMB):memoryMetric?Number(memoryMetric.value):null;
+const memoryIsBytes=memory.rssMB==null&&memoryMetric?.key.toLowerCase().includes("byte");
+const limitMetric=metricEntry(L,["memoryLimitMB","memory_limit_mb","memoryLimitBytes","memory_limit_bytes","memLimit","memoryLimit","memoryTotalBytes"]);
+const limitValue=limitMetric?Number(limitMetric.value):null;
+const limitIsBytes=limitMetric?.key.toLowerCase().includes("byte");
+$("#deplexoCpu").textContent=Number.isFinite(cpuValue)?(cpuIsPercent?cpuValue:cpuValue<=1?cpuValue*100:cpuValue).toFixed(1)+"% of one core":"Unavailable";
+$("#deplexoRam").textContent=memoryValue==null?"Unavailable":(memoryIsBytes?fmt(memoryValue):memoryValue.toFixed(1)+" MB");
+$("#deplexoResourceLimit").textContent=limitValue==null?"Provider limit not exposed by live process API":(limitIsBytes?fmt(limitValue):limitValue.toFixed(1)+" MB")+" memory limit";
+$("#resourceStatus").textContent="Render: "+(R.scope||"process")+" sample · Deplexo: "+(D.cpuPercent!=null||memory.rssMB!=null?"delivery process sample":"waiting for delivery stats");
 }
 function renderStats(j){renderDeplexoAccount(j.deplexoAccount);renderResourceMetrics(j);const dl=j.delivery||{};if(dl.available){deliveryLast=dl;deliveryAt=Date.now()}else if(deliveryLast)j.delivery=Object.assign({},deliveryLast);stats=j;
 const D=j.delivery||{},T=D.totals||{},done=(Number(j.completedStreams)||0)+(Number(T.completed)||0),cut=(Number(j.interruptedStreams)||0)+(Number(T.interrupted)||0),began=(Number(j.streamRequests)||0)+(Number(T.started)||0),uniq=D.uniqueTracks!=null?D.uniqueTracks:j.uniqueSongsStreamed;
