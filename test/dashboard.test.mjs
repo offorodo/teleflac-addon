@@ -183,3 +183,15 @@ test("each supported audio format filter returns only its own format",async()=>{
     }
   }finally{await new Promise(resolve=>srv.close(resolve));}
 });
+
+test("home banner holds the live streaming panel and the activity tab shows Deplexo events",async()=>{
+  const html=await fetch(base+"/"+SECRET+"/manage").then(r=>r.text());
+  const hero=html.slice(html.indexOf('<section class="hero'),html.indexOf("</section>",html.indexOf('<section class="hero')));
+  assert.match(hero,/id="currentTracks"/);
+  assert.match(hero,/Scan for new songs/);
+  assert.match(hero,/Export report/);
+  const overview=html.slice(html.indexOf('<section id="overview"'),html.indexOf('<section id="sources"'));
+  assert.doesNotMatch(overview,/id="currentTracks"/);
+  for(const id of ["songs","librarySize","sourceCount","played","totalAudioBytes","deliveryBytes","deliveryStreams","sent","streams","searches","uptime","scanBar","recent"])assert.match(overview,new RegExp('id="'+id+'"'),id);
+  assert.ok(html.includes('events(mergedEvents(stats),$("#allActivity"))'));
+});
