@@ -255,6 +255,8 @@ test("manager browser script parses and CSV uses real row separators",async()=>{
   assert.ok(start>=8 && end>start,"manager script exists");
   assert.doesNotThrow(()=>new Function(script));
   assert.ok(script.includes('.join("\\n")'),"CSV rows are separated by newline characters");
+  assert.ok(script.includes('setInterval(()=>{if(!document.hidden)refresh()},7000)'),"manager data refreshes every 7 seconds");
+  assert.ok(script.includes('Dashboard render error'),"dashboard render failures are distinguished from API failures");
 });
 
 test("each supported audio format filter returns only its own format",async()=>{
