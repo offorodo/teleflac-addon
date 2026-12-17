@@ -58,12 +58,12 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
     }
     const memory = process.memoryUsage();
     return {
-      cpuPercent: cpuPercent === null ? null : Number(cpuPercent.toFixed(1)),
+      cpuPercent: cpuPercent === null ? null : Number(cpuPercent.toFixed(2)),
       cpuLimitCores,
-      cpuLimitPercent: cpuPercent === null || !cpuLimitCores ? null : Number((cpuPercent / cpuLimitCores).toFixed(1)),
+      cpuLimitPercent: cpuPercent === null || !cpuLimitCores ? null : Number((cpuPercent / cpuLimitCores).toFixed(2)),
       memoryUsedBytes: memoryCurrent ?? memory.rss,
       memoryLimitBytes: memoryMax,
-      memoryPercent: memoryCurrent != null && memoryMax ? Number((memoryCurrent / memoryMax * 100).toFixed(1)) : null,
+      memoryPercent: memoryCurrent != null && memoryMax ? Number((memoryCurrent / memoryMax * 100).toFixed(2)) : null,
       processRssBytes: memory.rss,
       heapUsedBytes: memory.heapUsed,
       scope: memoryCurrent != null ? "container" : "process",
@@ -1158,19 +1158,19 @@ function renderResourceMetrics(j){
 const R=j.renderResources||{},D=j.delivery||{},L=j.deplexoAccount?.liveStats||{};
 const mb=n=>(Number(n)/1048576).toFixed(2),set=(id,value)=>{const el=$("#"+id);if(el)el.textContent=value};
 const renderCpu=R.cpuLimitPercent;
-set("renderCpu",renderCpu==null?"Unavailable":Number(renderCpu).toFixed(1)+"%");
-set("renderCpuDetail",R.cpuPercent==null?"container CPU limit unavailable":Number(R.cpuPercent).toFixed(1)+"% of one CPU");
+set("renderCpu",renderCpu==null?"Unavailable":Number(renderCpu).toFixed(2)+"%");
+set("renderCpuDetail",R.cpuPercent==null?"container CPU limit unavailable":Number(R.cpuPercent).toFixed(2)+"% of one CPU");
 const renderUsed=Number(R.memoryUsedBytes),renderLimit=Number(R.memoryLimitBytes);
 if(Number.isFinite(renderUsed)&&renderUsed>0){
  const pct=Number.isFinite(renderLimit)&&renderLimit>0?Number(R.memoryPercent??(renderUsed/renderLimit*100)):null;
- set("renderRam",pct==null?"Unavailable":pct.toFixed(0)+"%");
+ set("renderRam",pct==null?"Unavailable":pct.toFixed(2)+"%");
  set("renderRamDetail",mb(renderUsed)+" / "+(renderLimit>0?mb(renderLimit):"—")+" MB");
 }else{set("renderRam","Unavailable");set("renderRamDetail","RAM sample unavailable")}
 const cpuMetric=metricEntry(L,["cpuPercent","cpu_percent","cpu_pct","cpuUsagePercent","cpuUsage","cpu"]);
 const cpuValue=cpuMetric?Number(cpuMetric.value):Number(D.cpu?.percentOfLimit??D.cpuPercent??D.cpu?.percent);
 const cpuIsPercent=cpuMetric?.key.includes("percent")||cpuMetric?.key.endsWith("pct")||D.cpu?.percentOfLimit!=null||D.cpuPercent!=null||D.cpu?.percent!=null;
 const deplexoCpu=Number.isFinite(cpuValue)?(cpuIsPercent?cpuValue:cpuValue<=1?cpuValue*100:cpuValue):null;
-set("deplexoCpu",deplexoCpu==null?"Unavailable":deplexoCpu.toFixed(1)+"%");
+set("deplexoCpu",deplexoCpu==null?"Unavailable":deplexoCpu.toFixed(2)+"%");
 set("deplexoCpuDetail",deplexoCpu==null?"CPU sample unavailable":D.cpu?.limitCores?D.cpu.limitCores.toFixed(2)+" CPU core limit":"container CPU limit unavailable");
 const memory=D.memory||{};
 const memoryMetric=metricEntry(L,["rssMB","memoryUsedMB","memory_usage_mb","memoryUsedBytes","memory_usage_bytes","memUsed","memoryUsed","memoryBytes","memory_mb"]);
@@ -1189,7 +1189,7 @@ else{
 }
 set("resourceStatus","Percentages show usage against each container limit where the provider exposes that limit. Transfer counters are estimates since each service restart.");
 }
-function renderBandwidth(j){const renderBytes=Math.max(0,Number(j.bytesServed)||0),deplexoBytes=Math.max(0,Number(j.delivery?.totals?.bytesOut)||0),renderLimit=5*1000**3,deplexoLimit=100*1000**3;const set=(id,value)=>{const el=$(id);if(el)el.textContent=value};set("#renderBandwidthUsed",fmt(renderBytes)+" / 5 GB");set("#deplexoBandwidthUsed",fmt(deplexoBytes)+" / 100 GB");set("#renderBandwidthPercent",(renderBytes/renderLimit*100).toFixed(3)+"% of 5 GB");set("#deplexoBandwidthPercent",(deplexoBytes/deplexoLimit*100).toFixed(3)+"% of 100 GB");}
+function renderBandwidth(j){const renderBytes=Math.max(0,Number(j.bytesServed)||0),deplexoBytes=Math.max(0,Number(j.delivery?.totals?.bytesOut)||0),renderLimit=5*1000**3,deplexoLimit=100*1000**3;const set=(id,value)=>{const el=$(id);if(el)el.textContent=value};set("#renderBandwidthUsed",fmt(renderBytes)+" / 5 GB");set("#deplexoBandwidthUsed",fmt(deplexoBytes)+" / 100 GB");set("#renderBandwidthPercent",(renderBytes/renderLimit*100).toFixed(2)+"% of 5 GB");set("#deplexoBandwidthPercent",(deplexoBytes/deplexoLimit*100).toFixed(2)+"% of 100 GB");}
 function renderStats(j){renderDeplexoAccount(j.deplexoAccount);renderBandwidth(j);renderResourceMetrics(j);const dl=j.delivery||{};if(dl.available){deliveryLast=dl;deliveryAt=Date.now()}else if(deliveryLast)j.delivery=Object.assign({},deliveryLast);stats=j;
 const D=j.delivery||{},T=D.totals||{},done=(Number(j.completedStreams)||0)+(Number(T.completed)||0),cut=(Number(j.interruptedStreams)||0)+(Number(T.interrupted)||0),began=(Number(j.streamRequests)||0)+(Number(T.started)||0),uniq=D.uniqueTracks!=null?D.uniqueTracks:j.uniqueSongsStreamed;
 tween($("#songs"),[j.indexedSongs],a=>num(Math.round(a[0])));tween($("#librarySize"),[j.indexedBytes],a=>fmt(a[0]));tween($("#played"),[uniq],a=>num(Math.round(a[0])));tween($("#sourceCount"),[j.channels?.length],a=>num(Math.round(a[0])));tween($("#sent"),[j.bytesServed],a=>fmt(a[0]));
