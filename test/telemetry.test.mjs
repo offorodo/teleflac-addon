@@ -243,11 +243,37 @@ test("reading never blocks on a refresh when a value already exists", async () =
 });
 
 // ---------------------------------------------------------------- Deplexo (no guessing)
-test("with no verified field map Deplexo metrics are Unavailable/unmapped, whatever the response contains", () => {
+// Numeric values from a real /apps/{id}/live-stats response, 2026-12-17.
+const DEPLEXO_LIVE = { status: "running", cpuPct: 0.026241196052723126, memBytes: 27914240, memLimitBytes: 134217728, netTotalBytes: 2601640272, netMonthlyBytes: 2601636108, netMonthlyAvailable: true };
+test("Deplexo never guesses: a response without the verified fields yields no value", () => {
   const anything = { bandwidth: { used: 1 }, usage: { bytes: 299450000 }, cpu: 1, memory: 2 };
-  assert.throws(() => normalizeDeplexoUsage(anything), REGION("unmapped"));
-  assert.throws(() => normalizeDeplexoLive(anything), REGION("unmapped"));
-  assert.equal(DEPLEXO_FIELD_MAP.usage.bandwidthUsed, null);
+  assert.throws(() => normalizeDeplexoUsage(anything), REGION("missing"));
+  assert.throws(() => normalizeDeplexoLive(anything), REGION("missing"));
+  assert.equal(DEPLEXO_FIELD_MAP.usage.bandwidthUsed.path, "netMonthlyBytes");
+});
+test("Deplexo monthly traffic, CPU and RAM from the real response shape", async () => {
+  const d = createDeplexoFetchers({ token: "t", appId: "APP", fetchImpl: async () => json(DEPLEXO_LIVE) });
+  const u = await d.usage();
+  assert.equal(u.bandwidthUsedBytes, 2601636108);
+  assert.equal(u.bandwidthAllowanceBytes, 100 * 1024 ** 3);
+  assert.equal(u.percent.toFixed(2), "2.42");
+  const l = await d.live();
+  assert.equal(l.memory.used, 27914240);
+  assert.equal(l.memory.limit, 134217728);
+  assert.equal(l.memory.percent.toFixed(2), "20.80");
+  assert.equal(l.cpu.limit, 0.25);
+  assert.equal(l.cpu.percent.toFixed(2), "10.50");
+});
+test("Deplexo netMonthlyBytes is not trusted unless the provider flags it available", async () => {
+  const d = createDeplexoFetchers({ token: "t", appId: "APP", fetchImpl: async () => json({ ...DEPLEXO_LIVE, netMonthlyBytes: 0, netMonthlyAvailable: false }) });
+  await assert.rejects(d.usage(), REGION("missing"));
+});
+test("Render requests use the documented query parameters", async () => {
+  const f = renderFake();
+  const r = createRenderFetchers({ token: "tok", serviceId: SID, allowanceBytes: 5e9, fetchImpl: f.impl, now: () => new Date("2026-12-17T09:40:00Z") });
+  await r.bandwidth(); await r.resources();
+  assert.deepEqual(Object.keys(f.calls[0].params).sort(), ["endTime", "resource", "startTime"]);
+  for (const c of f.calls.slice(1)) assert.deepEqual(Object.keys(c.params).sort(), ["endTime", "resolutionSeconds", "resource", "startTime"]);
 });
 // The next tests exercise the path-mapping MECHANISM with a synthetic response. They say nothing about Deplexo's real schema.
 const MAP = {
@@ -357,7 +383,7 @@ test("Render auth failure shows Unavailable with a readable reason, and local co
     assert.equal(j.telemetry.render.resources.status, "unavailable");
   });
 });
-test("Deplexo is Unavailable/unmapped (not zero, not the local counter) until its response fields are verified", async () => {
+test("an unrecognised Deplexo response is Unavailable (not zero, not the local counter)", async () => {
   const impl = async (url, opts) => {
     if (String(url).includes("deplexo.com")) return json({ some: "response" });
     return renderFake().impl(url, opts);
@@ -368,7 +394,7 @@ test("Deplexo is Unavailable/unmapped (not zero, not the local counter) until it
     for (const k of ["usage", "live"]) {
       assert.equal(j.telemetry.deplexo[k].status, "unavailable");
       assert.equal(j.telemetry.deplexo[k].value, null);
-      assert.equal(j.telemetry.deplexo[k].error.code, "unmapped");
+      assert.equal(j.telemetry.deplexo[k].error.code, "missing");
     }
     assert.ok(!JSON.stringify(j).includes("dplx_APP_TEST_TOKEN"));
     const raw = JSON.parse((await get("telemetry/raw")).text);

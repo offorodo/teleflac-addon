@@ -166,17 +166,21 @@ export function normalizeRenderResource(usageBody, limitBody, { kind, resourceId
 // Deplexo: path-mapped normalization
 // ---------------------------------------------------------------------------------------------
 //
-// Deplexo's /usage, /usage/timeseries and /apps/{id}/live-stats response fields are not documented
-// in its public docs (the OpenAPI file is robots-blocked) and were not available when this was
-// written. Nothing is guessed: each metric is read ONLY from the exact paths listed in a field map.
-// Until a map entry is filled in from a real response (see GET /:secret/admin/telemetry/raw), that
-// metric is reported as unavailable/unmapped.
+// Deplexo does not document these response fields. The map below was taken from real
+// /apps/{id}/live-stats responses (2026-12-17). Each metric is read ONLY from the exact path listed.
+// /usage returns netMonthlyBytes: 0 with no monthly meter, so monthly traffic comes from live-stats
+// and is app-level. The API returns no bandwidth allowance and no CPU limit: those are configured.
+// cpuPct is read as vCPU (it matches the vCPU figure on Deplexo's own dashboard).
 //
 // An entry looks like:  { path: "dot.separated.path", unit: "bytes" }  or  { path, unitPath: "other.path" }
 // For CPU "unit" may be "cores" (used/limit in cores). Paths are verified against real responses.
 export const DEPLEXO_FIELD_MAP = {
-  usage: { bandwidthUsed: null, bandwidthAllowance: null, periodStart: null, periodEnd: null },
-  liveStats: { cpuUsed: null, cpuLimit: null, memoryUsed: null, memoryLimit: null, status: null, sampleAt: null },
+  usage: { bandwidthUsed: { path: "netMonthlyBytes", unit: "bytes" }, bandwidthAllowance: null, periodStart: null, periodEnd: null },
+  liveStats: {
+    cpuUsed: { path: "cpuPct", unit: "cores" }, cpuLimit: null,
+    memoryUsed: { path: "memBytes", unit: "bytes" }, memoryLimit: { path: "memLimitBytes", unit: "bytes" },
+    status: { path: "status" }, sampleAt: null,
+  },
 };
 
 const getPath = (obj, path) => String(path).split(".").reduce((o, k) => (o != null && typeof o === "object" ? o[k] : undefined), obj);
@@ -252,6 +256,12 @@ export async function providerGet(url, { headers, timeoutMs = 8000, fetchImpl = 
   if (!response.ok) {
     const status = response.status;
     const retry = Number(response.headers?.get?.("retry-after"));
+    if (status === 400) {
+      let detail = "";
+      try { detail = String((await response.json())?.message ?? "").slice(0, 200); } catch { /* no readable body */ }
+      for (const h of Object.values(headers ?? {})) detail = detail.split(String(h).replace(/^Bearer /, "")).join("[redacted]");
+      throw new ProviderError("http", `${provider} returned HTTP 400${detail ? ": " + detail : ""}`, { status });
+    }
     if (status === 401) throw new ProviderError("auth", `${provider} rejected the API key (HTTP 401)`, { status });
     if (status === 403) throw new ProviderError("forbidden", `${provider} denied access: the API key lacks permission (HTTP 403)`, { status });
     if (status === 429) throw new ProviderError("rate_limited", `${provider} rate limit reached (HTTP 429)`, { status, retryAfterSec: Number.isFinite(retry) && retry > 0 ? retry : 60 });
@@ -282,7 +292,7 @@ export function createRenderFetchers({ token, serviceId, allowanceBytes, fetchIm
       const { periodStart, periodEnd } = renderMonthWindow(now());
       // Render rejects a startTime more than 30 days back, which the 31st of a month would otherwise hit.
       const queryStart = new Date(Math.max(periodStart.getTime(), periodEnd.getTime() - (30 * 24 * 3600 - 300) * 1000));
-      const body = await get("bandwidth", { startTime: queryStart.toISOString(), endTime: periodEnd.toISOString(), resolution: "3600" });
+      const body = await get("bandwidth", { startTime: queryStart.toISOString(), endTime: periodEnd.toISOString() });
       const r = normalizeRenderBandwidth(body, { resourceId: serviceId, periodStart, periodEnd });
       return {
         ...r, scope: "service", scopeLabel: "This Render service only (not the whole workspace)",
@@ -293,7 +303,7 @@ export function createRenderFetchers({ token, serviceId, allowanceBytes, fetchIm
     },
     async resources() {
       const end = now(), start = new Date(end.getTime() - 15 * 60 * 1000);
-      const q = { startTime: start.toISOString(), endTime: end.toISOString(), resolution: String(resolutionSec) };
+      const q = { startTime: start.toISOString(), endTime: end.toISOString(), resolutionSeconds: String(resolutionSec) };
       const [cpu, cpuLimit, mem, memLimit] = await Promise.all([get("cpu", q), get("cpu-limit", q), get("memory", q), get("memory-limit", q)]);
       const liveWindowMs = resolutionSec * 3 * 1000;
       const out = { scope: "service" };
@@ -313,19 +323,29 @@ export function createRenderFetchers({ token, serviceId, allowanceBytes, fetchIm
 
 const DEPLEXO = "https://deplexo.com/user/api/v1";
 
-export function createDeplexoFetchers({ token, appId, fetchImpl, map = DEPLEXO_FIELD_MAP, onRaw }) {
+export function createDeplexoFetchers({ token, appId, fetchImpl, map = DEPLEXO_FIELD_MAP, onRaw, allowanceBytes = 100 * 1024 ** 3, cpuLimitCores = 0.25 }) {
   const headers = { Authorization: `Bearer ${token}`, Accept: "application/json" };
-  const get = (path) => providerGet(DEPLEXO + path, { headers, fetchImpl, provider: "Deplexo", timeoutMs: 8000 });
+  const get = (path) => providerGet(DEPLEXO + path, { headers, fetchImpl, provider: "Deplexo", timeoutMs: 15000 });
   return {
     async usage() {
-      const raw = await get("/usage");
-      onRaw?.("usage", raw);
-      return normalizeDeplexoUsage(raw, map.usage);
+      const raw = await get(`/apps/${encodeURIComponent(appId)}/live-stats`);
+      if (raw?.netMonthlyAvailable !== true) throw new ProviderError("missing", "Deplexo did not report monthly traffic for this app (netMonthlyAvailable is not true)");
+      const r = normalizeDeplexoUsage(raw, map.usage);
+      return {
+        ...r, scope: "app", bandwidthAllowanceBytes: allowanceBytes, allowanceError: null,
+        allowanceSource: "configured plan allowance (Deplexo API does not report it)",
+        remainingBytes: Math.max(0, allowanceBytes - r.bandwidthUsedBytes), percent: percentOf(r.bandwidthUsedBytes, allowanceBytes),
+      };
     },
     async live() {
       const raw = await get(`/apps/${encodeURIComponent(appId)}/live-stats`);
       onRaw?.("liveStats", raw);
-      return normalizeDeplexoLive(raw, map.liveStats);
+      const r = normalizeDeplexoLive(raw, map.liveStats);
+      if (r.cpu && !map.liveStats.cpuLimit) {
+        r.cpu.limit = cpuLimitCores; r.cpu.percent = percentOf(r.cpu.used, cpuLimitCores);
+        r.cpu.limitSource = "configured"; r.cpuError = null;
+      }
+      return r;
     },
     /** For the diagnostic endpoint only: fetch raw bodies, redact, never normalize. */
     async probe() {
