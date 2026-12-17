@@ -9,7 +9,16 @@ import crypto from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
 import { tokens, normalize, parseFileName, formatBytes } from "./util.js";
+import { createIndexStore } from "./record-store.js";
 
+const LIVE_CACHE_MAX = 200; // distinct live-search queries remembered
+const MSG_CACHE_MAX = 64; // Telegram messages remembered for the manager's stream test and local streaming
+/** Map.set that evicts the oldest entries first, so a cache cannot grow without bound. */
+function setBounded(map, key, value, max) {
+  map.delete(key);
+  map.set(key, value);
+  while (map.size > max) map.delete(map.keys().next().value);
+}
 const REQ = 256 * 1024; // multiple of 4096 and a divisor of 1 MiB, as upload.getFile requires
 const MIMES = new Map(); // intern repeated mime strings: saves memory across 200k records
 const AUDIO_EXT = /\.(flac|mp3|m4a|aac|wav|aiff?|ogg|opus|wma|alac)$/i;
@@ -266,8 +275,11 @@ export class TelegramSource {
     this.snapshotSaved = false; // true once a snapshot exists in Saved Messages
     this.snapshotRestored = false; // true when the current in-memory index was restored from Saved Messages
     this.snapshotImportBytes = 0;
-    this.records = new Map(); // id -> record
-    this.songs = new Map(); // songKey -> ids kept under it (each a clearly different length)
+    // records: id -> record. songs: songKey -> ids kept under it (each a clearly different length).
+    const store = createIndexStore(dataDir);
+    this.indexStore = store.kind;
+    this.records = store.records;
+    this.songs = store.songs;
     this._bytes = 0; // combined size of all indexed songs
     this.indexDirty = false; // true when search/get adds a record not yet saved to the snapshot
     this.peers = new Map(); // peerId -> input entity
@@ -932,17 +944,20 @@ export class TelegramSource {
         newest = Math.max(newest, latestMessageId);
         reportProgress(0, initialMode === "popular" && previousMaxId === 0 ? 2 : 1, true);
         this.maxId.set(String(peerId), newest);
-        this.initialScanModes.delete(String(peerId));
+        const modeCleared = this.initialScanModes.delete(String(peerId));
         this.indexedOnce = true;
         this.saveCache();
-        await this.saveChannels();
+        if (modeCleared || previousMaxId === 0) await this.saveChannels();
         logEvent("channel_checkpoint_saved", { title, checked, songs: this.records.size, afterMessageId: newest, initialMode });
-        try {
-          await this.uploadSnapshot();
-          this.indexDirty = false;
-          logEvent("channel_checkpoint_remote_saved", { title, songs: this.records.size });
-        } catch (e) {
-          logEvent("channel_checkpoint_remote_save_failed", { title, error: e.message }, true);
+        // Uploading the index is outbound traffic from this server: only do it when there is something new to keep.
+        if (this.indexDirty || modeCleared || previousMaxId === 0 || !this.snapshotSaved) {
+          try {
+            await this.uploadSnapshot();
+            this.indexDirty = false;
+            logEvent("channel_checkpoint_remote_saved", { title, songs: this.records.size });
+          } catch (e) {
+            logEvent("channel_checkpoint_remote_save_failed", { title, error: e.message }, true);
+          }
         }
         this.scanProgress = { active: true, channel: title, pass: initialMode === "popular" && previousMaxId === 0 ? 2 : 1, percent: 100, checked, total: 0, message: "Channel scan complete" };
         logEvent("channel_index_completed", { title, checked, added, songs: this.records.size,
@@ -951,7 +966,7 @@ export class TelegramSource {
       }
       this.indexedOnce = true;
       this.saveCache();
-      if (this.indexDirty || added > 0 || !this.snapshotSaved) {
+      if (this.indexDirty || !this.snapshotSaved) { // per-channel checkpoints above already uploaded their changes
         try { await this.uploadSnapshot(); this.indexDirty = false; }
         catch (e) { logEvent("snapshot_upload_failed", { error: e.message }, true); }
       }
@@ -971,7 +986,8 @@ export class TelegramSource {
     const qt = tokens(q);
     if (!qt.length) return [];
     const scored = [];
-    for (const r of this.records.values()) {
+    const candidates = this.records.matching?.(qt, Math.ceil(qt.length * 0.6)) ?? this.records.values();
+    for (const r of candidates) {
       const hit = qt.filter((t) => r.hay.includes(t)).length;
       const strict = hit === qt.length;
       if (!strict && hit < Math.ceil(qt.length * 0.6)) continue;
@@ -1013,7 +1029,7 @@ export class TelegramSource {
       logEvent("telegram_search_failed", { query: q, error: e.message }, true);
       throw e;
     }
-    this.liveCache.set(key, { ids: found, at: Date.now() });
+    setBounded(this.liveCache, key, { ids: found, at: Date.now() }, LIVE_CACHE_MAX);
     logEvent(found.length ? "telegram_search_found" : "telegram_search_not_found", { query: q, count: found.length });
     return found.map((i) => this.records.get(i)).filter(Boolean);
   }
@@ -1033,6 +1049,28 @@ export class TelegramSource {
     return rec && this.keptCopy(rec);
   }
 
+  /**
+   * What the delivery service needs to find this track's message with its own Telegram session:
+   * chat type, id and access hash. No file reference and no session data.
+   */
+  peerRef(rec) {
+    const e = this.peers.get(String(rec.peerId));
+    if (!e) return null;
+    const id = String(e.id);
+    switch (e.className) {
+      case "Channel":
+      case "ChannelForbidden":
+        return { t: "channel", id, h: String(e.accessHash), ...(e.username ? { u: e.username } : {}) };
+      case "Chat":
+      case "ChatForbidden":
+        return { t: "chat", id };
+      case "User":
+        return { t: "user", id, h: String(e.accessHash) };
+      default:
+        return null;
+    }
+  }
+
   /** Fresh message each time: file references expire. Cached 10 min. */
   async message(rec) {
     const c = this.msgCache.get(rec.id);
@@ -1046,7 +1084,7 @@ export class TelegramSource {
       throw e;
     }
     logEvent("stream_message_loaded", { title: rec.title, size: rec.size });
-    this.msgCache.set(rec.id, { msg, at: Date.now() });
+    setBounded(this.msgCache, rec.id, { msg, at: Date.now() }, MSG_CACHE_MAX);
     return msg;
   }
 

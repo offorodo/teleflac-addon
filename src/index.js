@@ -1,6 +1,21 @@
 import crypto from "node:crypto";
 import { createApp } from "./app.js";
 import { TelegramSource } from "./telegram.js";
+import { MIN_KEY_LENGTH } from "./token.js";
+
+// Optional split deployment: with both set, BitChord fetches audio from DELIVERY_URL instead of from here.
+const deliveryUrl = (process.env.DELIVERY_URL || "").trim().replace(/\/+$/, "");
+const tokenKey = (process.env.STREAM_TOKEN_KEY || "").trim();
+let delivery = null;
+if (deliveryUrl || tokenKey) {
+  const fail = (msg) => { console.error(`[CONFIG ERROR] ${msg}`); process.exit(1); };
+  if (!deliveryUrl || !tokenKey) fail("Set DELIVERY_URL and STREAM_TOKEN_KEY together (or neither, to serve audio from this service)");
+  if (!/^https?:\/\/[^/\s]+/.test(deliveryUrl)) fail("DELIVERY_URL must look like https://your-app.de.deplexo.com");
+  if (tokenKey.length < MIN_KEY_LENGTH) fail(`STREAM_TOKEN_KEY must be at least ${MIN_KEY_LENGTH} characters`);
+  const ttl = Number(process.env.STREAM_TOKEN_TTL || 10800);
+  if (!Number.isInteger(ttl) || ttl < 60) fail("STREAM_TOKEN_TTL must be a whole number of seconds, 60 or more");
+  delivery = { url: deliveryUrl, key: tokenKey, ttl };
+}
 
 // Each setting accepts its own name or an alias, so it also runs on a service that already has
 // TELEGRAM_* / URL_SECRET variables set.
@@ -39,7 +54,8 @@ const source = new TelegramSource({
 
 const publicUrl = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || "";
 console.log("[Startup] Initializing TeleFLAC HTTP service…");
-const app = createApp(source, { secret, mediaSecret, publicUrl });
+const app = createApp(source, { secret, mediaSecret, publicUrl, delivery });
+console.log(`[Startup] Audio delivery: ${delivery ? delivery.url : "this service"}`);
 const port = Number(process.env.PORT || 8787);
 
 // Listen first so Render's health check passes while Telegram connects.

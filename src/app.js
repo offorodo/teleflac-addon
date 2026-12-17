@@ -1,5 +1,6 @@
 import express from "express";
 import { mediaAllowed, parseRange, safeEqual, signedQuery, formatInfo, formatBytes } from "./util.js";
+import { sealToken } from "./token.js";
 
 const KNOWN_AUDIO_FORMATS = new Set(["flac","aac","wav","mp3","opus","m4a","ogg","wma","aif","aiff"]);
 const managerFormat = (rec) => {
@@ -18,7 +19,14 @@ const managerFormat = (rec) => {
  * secret set   -> routes live under /<secret>/...            (private link)
  * secret empty -> routes are open at /manifest.json, /search, /stream/:id   (OPEN_ACCESS=1)
  */
-export function createApp(source, { secret, mediaSecret, publicUrl, version = "1.0.0" }) {
+export function createApp(source, { secret, mediaSecret, publicUrl, version = "1.0.0", delivery = null }) {
+  // delivery = { url, key, ttl }: audio is served by another host and this process never sends audio bytes.
+  const deliveryUrl = (rec) => {
+    const p = source.peerRef?.(rec);
+    if (!p) return null;
+    const token = sealToken(delivery.key, { p, m: Number(rec.msgId), z: Number(rec.size), c: rec.mime || "" }, delivery.ttl);
+    return `${delivery.url}/a/${token}`;
+  };
   const app = express();
   app.set("trust proxy", true);
   app.disable("x-powered-by");
@@ -176,7 +184,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
 @media(max-width:600px){.wrap{padding:16px 13px 42px}.top,.hero{align-items:flex-start;flex-direction:column}.top{gap:13px;margin-bottom:20px}.hero{padding:30px 23px;border-radius:22px;gap:22px}.hero .actions{width:100%}.hero button{flex:1}.channels{grid-template-columns:1fr}.metric{font-size:25px}.tabs{top:5px}.tab{padding:9px 13px}.sectionhead{align-items:flex-start;flex-wrap:wrap}.grid{gap:10px}.card{padding:16px;border-radius:16px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style></head><body><main class="panel"><h1>TeleFLAC</h1><p class="muted">Your Telegram-powered BitChord music source</p><div class="status"><span id="dot" class="dot"></span><span id="state">Checking service…</span></div><div class="stats"><div class="stat"><div id="songs" class="value">—</div><div class="label">Indexed songs</div></div><div class="stat"><div id="channels" class="value">—</div><div class="label">Configured channels</div></div></div><section class="scan"><div class="scanhead"><strong>Index scan progress</strong><strong id="scanpercent">—</strong></div><div class="scantrack"><div id="scanbar" class="scanbar"></div></div><div id="scanmeta" class="scanmeta">Waiting for scan status…</div></section><div class="links"><a href="/health">Health JSON</a></div><form id="manager"><label for="secret">Open channel manager</label><input id="secret" type="password" autocomplete="off" placeholder="Enter your current addon secret" required><button type="submit">Open manager</button><small>Your secret is used only to open the protected manager. Never share it in chat.</small></form></main><script>async function refresh(){try{const r=await fetch("/health",{cache:"no-store"});if(!r.ok)throw Error("HTTP "+r.status);const j=await r.json();document.querySelector("#dot").className="dot"+(j.ready?" ok":"");document.querySelector("#state").textContent=j.ready?"Service online · Telegram ready":"Service online · Telegram is starting";document.querySelector("#songs").textContent=Number(j.indexed||0).toLocaleString();document.querySelector("#channels").textContent=j.channels??"—";const scan=j.scan||{};const pct=Math.max(0,Math.min(100,Number(scan.percent)||0));document.querySelector("#scanpercent").textContent=scan.active?pct+"%":(scan.percent===100?"100%":"—");document.querySelector("#scanbar").style.width=pct+"%";document.querySelector("#scanmeta").textContent=[scan.channel||"",scan.pass?"pass "+scan.pass+"/2":"",scan.message||"No scan has started",scan.total?Number(scan.checked||0).toLocaleString()+" / "+Number(scan.total).toLocaleString()+" audio posts":""].filter(Boolean).join(" · ")}catch(e){document.querySelector("#state").textContent="Health check failed: "+e.message}}refresh();setInterval(refresh,3000);document.querySelector("#manager").addEventListener("submit",e=>{e.preventDefault();const s=document.querySelector("#secret").value.trim();if(s)location.href="/"+encodeURIComponent(s)+"/manage"});</script></body></html>`));
-  app.get("/health", (_req, res) => res.set("Cache-Control", "no-store").json({ ok: true, ready: source.ready, indexed: source.size, channels: source.listChannels?.().length ?? undefined, scan: source.scanProgress || { active: false, percent: 0, message: "Scan status unavailable" } }));
+  app.get("/health", (_req, res) => res.set("Cache-Control", "no-store").json({ ok: true, ready: source.ready, indexed: source.size, channels: source.listChannels?.().length ?? undefined, audio: delivery ? "external" : "local", scan: source.scanProgress || { active: false, percent: 0, message: "Scan status unavailable" } }));
  
   // ---- audio bytes (signed, short-lived; the player sends no BitChord headers) ----
   const media = async (req, res) => {
@@ -185,6 +193,12 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
     if (!mediaAllowed(mediaSecret, id, req.query.exp, req.query.sig)) { log("playback_rejected", { trackId: id, reason: "invalid_or_expired_signature" }); return notFound(res); }
     const rec = await source.get(id).catch((e) => { log("track_lookup_failed", { error: e.message }, true); return null; });
     if (!rec) { log("playback_not_found", { reason: "track is not indexed" }); return notFound(res); }
+    if (delivery) {
+      // Links issued before the switch, or cached by the player: point them at the delivery host.
+      const target = deliveryUrl(rec);
+      if (!target) { log("playback_not_found", { reason: "the track's source is no longer configured" }); return notFound(res); }
+      return res.set({ "Cache-Control": "no-store", Location: target }).status(302).end();
+    }
     log("playback_started", { title: rec.title, artist: rec.artist, size: rec.size, range: req.headers.range || "full", method: req.method });
     if (req.method !== "HEAD") traffic.streamRequests++;
  
@@ -302,7 +316,8 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
     log("stream_info_requested", { title: rec.title, artist: rec.artist, size: rec.size });
     const f = formatInfo(rec.fileName, rec.mime);
     const bitrate = rec.duration ? Math.round((rec.size * 8) / rec.duration) : undefined;
-    const url = `${base(req)}/media/${encodeURIComponent(rec.id)}?${signedQuery(mediaSecret, rec.id)}`;
+    const url = delivery ? deliveryUrl(rec) : `${base(req)}/media/${encodeURIComponent(rec.id)}?${signedQuery(mediaSecret, rec.id)}`;
+    if (!url) { log("stream_info_not_found", { reason: "the track's source is no longer configured" }); return notFound(res); }
     res.set("Cache-Control", "no-store").json({
       url,
       format: f.ext,

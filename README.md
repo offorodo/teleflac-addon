@@ -144,6 +144,20 @@ Without a persistent disk, the service falls back to a temporary cache and may r
 
 The configured channel list is also restored from Telegram Saved Messages, so the persistent disk is a cache optimization rather than the only source of configured channels.
 
+### Optional: serve audio from another host
+
+By default this service sends the audio itself. To keep audio off Render's bandwidth, run the delivery module included in [bitchord-hires-addon](https://github.com/offorodo/bitchord-hires-addon) (`delivery/`) and set:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DELIVERY_URL` | unset | Base URL of the delivery host, e.g. `https://bitchord-hires-addon.de.deplexo.com` |
+| `STREAM_TOKEN_KEY` | unset | Secret shared with the delivery host, 32+ characters |
+| `STREAM_TOKEN_TTL` | `10800` | Lifetime of a playback link, in seconds |
+
+With both `DELIVERY_URL` and `STREAM_TOKEN_KEY` set, `/stream/:id` returns an encrypted, expiring link on the delivery host and `/media/:id` answers with a redirect. This service sends no audio bytes. Unset both to go back.
+
+The song index is kept in a temporary SQLite database (Node 22.13+) instead of the JavaScript heap; set `INDEX_STORE=memory` to disable that. `index-v1.json` and the Saved Messages snapshot are unchanged.
+
 ## 4. Add or manage Telegram sources
 
 Open the manager page in your browser:
