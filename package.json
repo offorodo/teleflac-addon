@@ -5,7 +5,7 @@
   "type": "module",
   "main": "src/index.js",
   "license": "MIT",
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=22.13.0" },
   "scripts": {
     "start": "node src/index.js",
     "login": "node scripts/login.mjs",
