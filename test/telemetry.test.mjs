@@ -463,7 +463,8 @@ test("dashboard renderer shows provider values, Unavailable, STALE and zero corr
   assert.equal(els.get("renderBandwidthUsed").title, "Counted since 2026-12-13");
   assert.match(text("renderBandwidthStatus"), /^Render · service-level · Current · last successful sync 5s ago/);
   assert.equal(text("renderCpu"), "2.12%");
-  assert.equal(text("renderRam"), "41.66%");
+  assert.equal(text("renderRam"), "213 / 512 MB");
+  assert.equal(text("renderRamDetail"), "41.66% used");
   assert.equal(text("deplexoBandwidthPercent"), "Unavailable");
   assert.equal(text("deplexoBandwidthUsed"), "Unavailable");
   assert.match(text("deplexoBandwidthStatus"), /not mapped yet.*last successful sync: never/);

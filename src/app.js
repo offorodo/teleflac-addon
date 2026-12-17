@@ -1166,8 +1166,9 @@ function renderTelemetry(j){
   const why=s&&s.error?s.error.message:"no sample";
   set(prefix+"Cpu",c?pct(c.percent):NA);
   set(prefix+"CpuDetail",c&&has(c.used)?c.used.toFixed(4)+" / "+(has(c.limit)?c.limit.toFixed(2):"limit unavailable")+" vCPU"+mark(s):why);
-  set(prefix+"Ram",m?pct(m.percent):NA);
-  set(prefix+"RamDetail",m&&has(m.used)?(m.used/1048576).toFixed(2)+" / "+(has(m.limit)?(m.limit/1048576).toFixed(2):"limit unavailable")+" MiB"+mark(s):why);
+  const mb=n=>Math.round(n/1048576);
+  set(prefix+"Ram",m&&has(m.used)?mb(m.used)+(has(m.limit)?" / "+mb(m.limit):"")+" MB":NA);
+  set(prefix+"RamDetail",m&&has(m.used)?(has(m.percent)?pct(m.percent)+" used":"limit unavailable")+mark(s):why);
  };
  const bar=(id,v)=>{const el=$("#"+id);if(el&&el.style)el.style.width=(v&&has(v.percent)?Math.min(100,v.percent):0)+"%"};
  bar("renderBandwidthBar",rv);bar("deplexoBandwidthBar",dv);
