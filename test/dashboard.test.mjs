@@ -79,6 +79,11 @@ test("dashboard favicon and deployment monitor endpoints are present",async()=>{
   assert.ok(page.includes("function readableDeplexoLine(raw)"),"Deplexo logs have a readable formatter");
   assert.ok(page.includes('logsId==="#deplexoDeployLogs"'),"readable formatting is applied only to Deplexo logs");
   assert.ok(page.includes('parsed.message||parsed.msg||parsed.event'),"JSON log messages are extracted for readability");
+  assert.ok(page.includes('STREAM STARTED · '),"Deplexo stream-start lines are translated into readable events");
+  assert.ok(page.includes('TRANSFER COMPLETE · '),"Deplexo completion lines are translated into readable events");
+  assert.ok(page.includes('PLAYER STOPPED REQUEST · '),"player-cancelled transfers are explained");
+  assert.ok(page.includes('TELEGRAM CONNECTION · Sender stalled; reconnecting to Telegram'),"Telegram reconnect messages are explained");
+  assert.ok(page.includes('TELEGRAM CONNECTION WARNING · Telegram update loop timed out'),"Telegram timeout messages are explained");
   assert.ok(page.includes('100 GB / month'),"Deplexo monthly allowance is visible");
   assert.ok(page.includes('5 GB / month'),"Render monthly allowance is visible");
   assert.ok(page.includes('id="deplexoBandwidthUsed"'));
