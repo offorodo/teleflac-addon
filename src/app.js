@@ -50,7 +50,7 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
       readFile("/sys/fs/cgroup/cpu.max", "utf8").catch(() => "")
     ]);
     let cpuLimitCores = null;
-    const parts = String(cpuMax).trim().split(/\\s+/);
+    const parts = String(cpuMax).trim().split(/\s+/);
     if (parts.length === 2 && parts[0] !== "max") {
       const quota = Number(parts[0]), period = Number(parts[1]);
       if (quota > 0 && period > 0) cpuLimitCores = quota / period;
