@@ -76,6 +76,9 @@ test("dashboard favicon and deployment monitor endpoints are present",async()=>{
   assert.ok(page.includes('data-tab="deployments"'));
   assert.ok(page.includes('id="renderDeployLogs"'));
   assert.ok(page.includes('id="deplexoDeployLogs"'));
+  assert.ok(page.includes("function readableDeplexoLine(raw)"),"Deplexo logs have a readable formatter");
+  assert.ok(page.includes('logsId==="#deplexoDeployLogs"'),"readable formatting is applied only to Deplexo logs");
+  assert.ok(page.includes('parsed.message||parsed.msg||parsed.event'),"JSON log messages are extracted for readability");
   assert.ok(page.includes('100 GB / month'),"Deplexo monthly allowance is visible");
   assert.ok(page.includes('5 GB / month'),"Render monthly allowance is visible");
   assert.ok(page.includes('id="deplexoBandwidthUsed"'));
