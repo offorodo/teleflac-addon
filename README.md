@@ -34,6 +34,19 @@ flowchart TD
 
 This split keeps most audio traffic off Render.
 
+## Free hosting resources
+
+The Deplexo Free plan currently includes the following resources for **one app**:
+
+- **100 GB monthly data transfer** shared across your Deplexo account.
+- **0.25 CPU** per app (shared CPU, not a dedicated core).
+- **128 MB RAM** per app.
+- **250 MB disk** per app.
+- **10 Mbit/s network speed** per app.
+- No credit card required and no idle sleep timer; the app can stay running while it remains within the plan limits.
+
+These are Deplexo's published Free-plan limits, not a guarantee of uninterrupted service. If the account reaches its 100 GB monthly transfer limit, apps may be stopped until the allowance resets or the plan is upgraded. The **512 MB RAM** figure belongs to Deplexo's paid Starter plan, not the Free plan. Check [Deplexo's current plans](https://deplexo.com/plans) before deploying, as limits can change.
+
 ## What you need
 
 - A Telegram account that can access the chats or channels you want to use.
