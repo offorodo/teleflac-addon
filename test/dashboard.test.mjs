@@ -64,6 +64,22 @@ test("dashboard page and stats endpoint load",async()=>{
   assert.equal(stats.indexSource,"Saved Messages export");
 });
 
+test("dashboard favicon and deployment monitor endpoints are present",async()=>{
+  const favicon=await fetch(base+"/favicon.svg");
+  assert.equal(favicon.status,200);
+  assert.match(favicon.headers.get("content-type")||"",/image\\/svg\\+xml/);
+  assert.match(await favicon.text(),/<svg/);
+  const page=await fetch(base+"/"+SECRET+"/manage").then(r=>r.text());
+  assert.ok(page.includes('rel="icon"'));
+  assert.ok(page.includes('data-tab="deployments"'));
+  assert.ok(page.includes('id="renderDeployLogs"'));
+  assert.ok(page.includes('id="deplexoDeployLogs"'));
+  const deployments=await fetch(url("deployments")).then(r=>r.json());
+  assert.equal(deployments.render.configured,false);
+  assert.equal(deployments.deplexo.configured,false);
+  assert.ok(deployments.checkedAt);
+});
+
 test("source list shows resolved names and per-source counts",async()=>{
   const out=await fetch(url("channels")).then(r=>r.json());
   assert.equal(out.channels.length,2);
