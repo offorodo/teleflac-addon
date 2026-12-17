@@ -98,7 +98,7 @@ test("deployment monitor merges Render and Deplexo build/runtime logs",async()=>
   const srv=await new Promise(resolve=>{const x=local.listen(0,()=>resolve(x));});
   try{
     const root="http://127.0.0.1:"+srv.address().port+"/"+SECRET+"/admin/deployments";
-    const out=await fetch(root).then(r=>r.json());
+    const out=await previous.fetch(root).then(r=>r.json());
     assert.equal(out.render.status,"live");
     assert.equal(out.render.latest.commit,"abc123");
     assert.ok(out.render.logs.includes("Render build completed"));
