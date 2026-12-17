@@ -962,8 +962,8 @@ status.textContent=panel?.status||(!panel?.configured?"Not configured":"Unavaila
 status.className="deploystatus "+(/live|success|succeeded|ready/i.test(status.textContent)?"ok":/fail|error|unavailable/i.test(status.textContent)?"bad":"");
 meta.textContent=latest.id?"Deploy "+latest.id+" · "+(latest.commit||"commit unavailable")+(latest.message?" · "+latest.message:"")+(latest.createdAt?" · "+new Date(latest.createdAt).toLocaleString():""):(panel?.message||panel?.error||"No deployment metadata returned.");
 const lines=panel?.logs||[];
-logs.textContent=lines.length?lines.join("\n"):(panel?.error||panel?.message||"No logs returned yet.");
-if(panel?.error)logs.textContent+="\n\n[API] "+panel.error;
+logs.textContent=lines.length?lines.join("\\n"):(panel?.error||panel?.message||"No logs returned yet.");
+if(panel?.error)logs.textContent+="\\n\\n[API] "+panel.error;
 }
 async function loadDeploymentLogs(){
 if(deploymentLoading)return;deploymentLoading=true;
