@@ -80,6 +80,39 @@ test("dashboard favicon and deployment monitor endpoints are present",async()=>{
   assert.ok(deployments.checkedAt);
 });
 
+test("deployment monitor merges Render and Deplexo build/runtime logs",async()=>{
+  const previous={key:process.env.RENDER_API_KEY,service:process.env.RENDER_SERVICE_ID,owner:process.env.RENDER_OWNER_ID,fetch:globalThis.fetch};
+  process.env.RENDER_API_KEY="render-test-key";
+  process.env.RENDER_SERVICE_ID="render-service-test";
+  process.env.RENDER_OWNER_ID="render-owner-test";
+  globalThis.fetch=async(input)=>{
+    const target=String(input);
+    if(target.includes("/v1/services/render-service-test/deploys"))return new Response(JSON.stringify([{deploy:{id:"render-deploy-1",status:"live",commit:{id:"abc123",message:"Render test"}}}]),{status:200,headers:{"content-type":"application/json"}});
+    if(target.includes("api.render.com/v1/logs"))return new Response(JSON.stringify({logs:[{message:"Render build completed"},{message:"Render app ready"}]}),{status:200,headers:{"content-type":"application/json"}});
+    if(target.includes("/apps/deplexo-app-test/deployments"))return new Response(JSON.stringify({data:[{id:"deplexo-deploy-1",status:"success",commitSha:"def456"}]}),{status:200,headers:{"content-type":"application/json"}});
+    if(target.includes("/deployments/deplexo-deploy-1/logs"))return new Response(JSON.stringify({status:"success",buildLogs:["Deplexo build completed"]}),{status:200,headers:{"content-type":"application/json"}});
+    if(target.includes("/apps/deplexo-app-test/logs/runtime"))return new Response(JSON.stringify({lines:[{message:"Deplexo runtime ready"}]}),{status:200,headers:{"content-type":"application/json"}});
+    throw new Error("Unexpected mocked URL: "+target);
+  };
+  const local=createApp(fixture(),{secret:SECRET,mediaSecret:"m".repeat(32),deplexoApi:{token:"deplexo-test-token",appId:"deplexo-app-test"}});
+  const srv=await new Promise(resolve=>{const x=local.listen(0,()=>resolve(x));});
+  try{
+    const root="http://127.0.0.1:"+srv.address().port+"/"+SECRET+"/admin/deployments";
+    const out=await fetch(root).then(r=>r.json());
+    assert.equal(out.render.status,"live");
+    assert.equal(out.render.latest.commit,"abc123");
+    assert.ok(out.render.logs.includes("Render build completed"));
+    assert.equal(out.deplexo.status,"success");
+    assert.equal(out.deplexo.latest.commit,"def456");
+    assert.ok(out.deplexo.logs.includes("Deplexo build completed"));
+    assert.ok(out.deplexo.logs.includes("Deplexo runtime ready"));
+  }finally{
+    await new Promise(resolve=>srv.close(resolve));
+    globalThis.fetch=previous.fetch;
+    for(const [key,value] of [["RENDER_API_KEY",previous.key],["RENDER_SERVICE_ID",previous.service],["RENDER_OWNER_ID",previous.owner]]){if(value===undefined)delete process.env[key];else process.env[key]=value;}
+  }
+});
+
 test("source list shows resolved names and per-source counts",async()=>{
   const out=await fetch(url("channels")).then(r=>r.json());
   assert.equal(out.channels.length,2);
