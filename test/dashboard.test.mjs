@@ -314,7 +314,7 @@ test("home banner holds the live streaming panel and the activity tab shows Depl
   assert.equal((html.match(/function renderBandwidth\(j\)/g)||[]).length,1,"bandwidth renderer must have a single definition");
   assert.ok(bandwidthFn.includes('const el=$("#"+id)'),"bandwidth renderer must resolve bare element IDs");
   assert.ok(bandwidthFn.includes('set("renderBandwidthUsed"')&&bandwidthFn.includes('set("deplexoBandwidthUsed"'),"bandwidth renderer must update both service counters");
-  assert.ok(!bandwidthFn.includes('$("#"+id)'),"selector must not prepend a second # to IDs");
+  assert.ok(!bandwidthFn.includes('set("#renderBandwidthUsed"')&&!bandwidthFn.includes('set("#deplexoBandwidthUsed"'),"bandwidth setter receives bare IDs");
   assert.ok(html.includes('s%=3600;let m=Math.floor(s/60);s%=60;return'),"uptime formatter must normalize seconds");
   assert.ok(html.includes('events(mergedEvents(stats),$("#allActivity"))'));
 });
