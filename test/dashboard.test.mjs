@@ -295,7 +295,7 @@ test("home banner holds the live streaming panel and the activity tab shows Depl
   const deployments=html.slice(html.indexOf('<section id="deployments"'),html.indexOf('<section id="activity"'));
   for(const id of ["renderCpu","renderRam","deplexoCpu","deplexoRam","renderDeployLogs","deplexoDeployLogs"])assert.ok(deployments.includes('id="'+id+'"'),"missing deployments control "+id);
   assert.ok(html.includes('function renderResourceMetrics(j)'));
-  assert.ok(html.includes('function readRenderMonthlyBandwidth()'),"Render monthly bandwidth is read from the provider metrics API");
+  assert.ok(html.includes('const readRenderMonthlyBandwidth = async () =>'),"Render monthly bandwidth is read from the provider metrics API");
   assert.ok(html.includes('/v1/metrics/bandwidth?'),"Render usage uses the monthly bandwidth metrics endpoint");
   assert.ok(html.includes('function accountBandwidthBytes(account)'),"Deplexo account usage is parsed for its authoritative monthly bandwidth");
   assert.ok(html.includes('j.renderBandwidth?.available'),"Render provider monthly usage takes precedence over process-local bytes");
