@@ -285,9 +285,12 @@ test("home banner holds the live streaming panel and the activity tab shows Depl
   const deployments=html.slice(html.indexOf('<section id="deployments"'),html.indexOf('<section id="activity"'));
   for(const id of ["renderCpu","renderRam","deplexoCpu","deplexoRam","renderDeployLogs","deplexoDeployLogs"])assert.ok(deployments.includes('id="'+id+'"'),"missing deployments control "+id);
   assert.ok(html.includes('function renderResourceMetrics(j)'));
-  assert.ok(html.includes('toFixed(0)+"% · "+ram'),"RAM usage displays bold percentage alongside used/limit");
-  assert.ok(html.includes('mb(renderUsed)+" / "+mb(renderLimit)+" MB'),"Render RAM displays used/limit in MB");
-  assert.ok(html.includes('"limitBytes"'),"Deplexo cgroup memory limit is read");
+  for(const id of ["renderCpuDetail","renderRamDetail","deplexoCpuDetail","deplexoRamDetail","renderBandwidthUsed","deplexoBandwidthUsed"])assert.ok(html.includes('id="'+id+'"'),"missing compact metric detail "+id);
+  assert.ok(html.includes('set("renderRam",pct.toFixed(0)+"%")'),"Render RAM percentage is displayed separately");
+  assert.ok(html.includes('set("deplexoRam",pct.toFixed(0)+"%")'),"Deplexo RAM percentage is displayed separately");
+  assert.ok(html.includes('D.cpu?.percentOfLimit'),"Deplexo CPU uses percent of container limit when available");
+  assert.ok(html.includes('renderBytes/renderLimit*100'),"Render bandwidth percent uses monthly allowance");
+  assert.ok(html.includes('deplexoBytes/deplexoLimit*100'),"Deplexo bandwidth percent uses monthly allowance");
   assert.ok(html.includes('s%=3600;let m=Math.floor(s/60);s%=60;return'),"uptime formatter must normalize seconds");
   assert.ok(html.includes('events(mergedEvents(stats),$("#allActivity"))'));
 });
