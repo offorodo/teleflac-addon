@@ -190,7 +190,7 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
     if (!renderApiConfig.token) return { configured: false, available: false };
     const now = new Date();
     const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const params = new URLSearchParams({ startTime: start.toISOString(), endTime: now.toISOString(), resource: renderApiConfig.serviceId });
+    const params = new URLSearchParams({ startTime: start.toISOString(), endTime: now.toISOString(), resource: renderApiConfig.serviceId, resolution: "3600" });
     try {
       const response = await fetch("https://api.render.com/v1/metrics/bandwidth?" + params.toString(), {
         headers: { Authorization: "Bearer " + renderApiConfig.token, Accept: "application/json" },
