@@ -981,14 +981,35 @@ const healthLabel=document.querySelector("#health");if(healthLabel)healthLabel.t
 async function api(path,opts={}){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);try{const r=await fetch(new URL(managerAdminBase+path,location.origin),{cache:"no-store",...opts,signal:controller.signal});let j={};try{j=await r.json()}catch{}if(!r.ok)throw Error(j.error||"Request failed ("+r.status+")");return j}catch(e){if(e.name==="AbortError")throw Error("Manager API timed out. The server is busy; try Refresh again.");throw e}finally{clearTimeout(timer)}}
 function tab(id){const target=document.getElementById(id);if(!target||!target.classList.contains("view"))return;$$(".tab[data-tab]").forEach(x=>{const active=x.dataset.tab===id;x.classList.toggle("active",active);x.setAttribute("aria-selected",active?"true":"false")});$$(".view").forEach(x=>x.classList.toggle("active",x===target));if(id==="library")loadSongs();if(id==="sources")renderChannels();if(id==="activity"&&stats)events(mergedEvents(stats),$("#allActivity"));if(id==="deployments")loadDeploymentLogs();}document.querySelector(".tabs")?.addEventListener("click",e=>{const button=e.target.closest("button[data-tab]");if(!button)return;e.preventDefault();tab(button.dataset.tab)});$$("[data-goto]").forEach(x=>x.addEventListener("click",e=>{e.preventDefault();tab(x.dataset.goto)}));
 let deploymentLoading=false;
+function readableDeplexoLine(raw){
+let value=String(raw??"").replace(/\\x1b\\[[0-9;]*m/g,"").trim();
+if(!value)return "";
+let parsed=null;
+try{parsed=JSON.parse(value)}catch{}
+if(parsed&&typeof parsed==="object"){
+ const time=parsed.timestamp||parsed.time||parsed.createdAt||parsed.created_at;
+ const date=time?(Number.isFinite(Number(time))?new Date(Number(time)<1e12?Number(time)*1000:Number(time)):new Date(time)):null;
+ const stamp=date&&!Number.isNaN(date.getTime())?date.toLocaleTimeString():"";
+ const level=String(parsed.level||parsed.severity||parsed.status||"INFO").toUpperCase();
+ const message=parsed.message||parsed.msg||parsed.event||parsed.error?.message||parsed.error||parsed.text||"";
+ const details=[];
+ for(const [k,v] of Object.entries(parsed))if(!["timestamp","time","createdAt","created_at","level","severity","status","message","msg","event","error","text"].includes(k)&&v!=null&&typeof v!=="object")details.push(k.replace(/([A-Z])/g," $1").toLowerCase()+": "+v);
+ return [stamp,level,message||"Log event",...details].filter(Boolean).join(" · ");
+}
+value=value.replace(/^\\[?(BUILD|RUNTIME)\\]?\\s*[:|·-]?\\s*/i,(_,kind)=>kind.toUpperCase()+" · ");
+const match=value.match(/^(\\d{4}-\\d\\d-\\d\\d[T ][^ ]+)\\s+(?:\\[?([A-Z]+)\\]?\\s+)?(.*)$/);
+if(match){const d=new Date(match[1]);const stamp=Number.isNaN(d.getTime())?match[1]:d.toLocaleTimeString();return [stamp,match[2]||"INFO",match[3]].join(" · ")}
+return value.replace(/\\b(error|fatal|failed)\\b/ig,"⚠ $1").replace(/\\b(warn|warning)\\b/ig,"⚡ $1");
+}
 function panelLogs(panel,statusId,metaId,logsId){
 const status=$(statusId),meta=$(metaId),logs=$(logsId),latest=panel?.latest||{};
 status.textContent=panel?.status||(!panel?.configured?"Not configured":"Unavailable");
 status.className="deploystatus "+(/live|success|succeeded|ready/i.test(status.textContent)?"ok":/fail|error|unavailable/i.test(status.textContent)?"bad":"");
 meta.textContent=latest.id?"Deploy "+latest.id+" · "+(latest.commit||"commit unavailable")+(latest.message?" · "+latest.message:"")+(latest.createdAt?" · "+new Date(latest.createdAt).toLocaleString():""):(panel?.message||panel?.error||"No deployment metadata returned.");
 const lines=panel?.logs||[];
-logs.textContent=lines.length?lines.join("\\n"):(panel?.error||panel?.message||"No logs returned yet.");
-if(panel?.error)logs.textContent+="\\n\\n[API] "+panel.error;
+const readable=logsId==="#deplexoDeployLogs"?lines.map(readableDeplexoLine).filter(Boolean):lines;
+logs.textContent=readable.length?readable.join("\\n"):(panel?.error||panel?.message||"No logs returned yet.");
+if(panel?.error)logs.textContent+="\\n\\nAPI issue: "+panel.error;
 }
 async function loadDeploymentLogs(){
 if(deploymentLoading)return;deploymentLoading=true;
