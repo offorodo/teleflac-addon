@@ -578,7 +578,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
     });
     app.get("/:secret/admin/deployments", guard, async (_req, res) => {
       const toLines = (value) => {
-        if (typeof value === "string") return value.split(/\\r?\\n/).filter(Boolean).slice(-100);
+        if (typeof value === "string") return value.split(/\r?\n/).filter(Boolean).slice(-100);
         if (Array.isArray(value)) return value.slice(-100).map((line) => typeof line === "string" ? line : line?.message || line?.text || JSON.stringify(line));
         if (value && typeof value === "object") {
           for (const key of ["lines", "logs", "buildLogs", "entries", "data"]) if (value[key] != null) return toLines(value[key]);
@@ -962,8 +962,8 @@ status.textContent=panel?.status||(!panel?.configured?"Not configured":"Unavaila
 status.className="deploystatus "+(/live|success|succeeded|ready/i.test(status.textContent)?"ok":/fail|error|unavailable/i.test(status.textContent)?"bad":"");
 meta.textContent=latest.id?"Deploy "+latest.id+" · "+(latest.commit||"commit unavailable")+(latest.message?" · "+latest.message:"")+(latest.createdAt?" · "+new Date(latest.createdAt).toLocaleString():""):(panel?.message||panel?.error||"No deployment metadata returned.");
 const lines=panel?.logs||[];
-logs.textContent=lines.length?lines.join("\\n"):(panel?.error||panel?.message||"No logs returned yet.");
-if(panel?.error)logs.textContent+="\\n\\n[API] "+panel.error;
+logs.textContent=lines.length?lines.join("\n"):(panel?.error||panel?.message||"No logs returned yet.");
+if(panel?.error)logs.textContent+="\n\n[API] "+panel.error;
 }
 async function loadDeploymentLogs(){
 if(deploymentLoading)return;deploymentLoading=true;
