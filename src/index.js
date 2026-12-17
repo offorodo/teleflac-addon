@@ -54,7 +54,13 @@ const source = new TelegramSource({
 
 const publicUrl = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || "";
 console.log("[Startup] Initializing TeleFLAC HTTP service…");
-const app = createApp(source, { secret, mediaSecret, publicUrl, delivery });
+const deplexoToken = (process.env.DEPLEXO_TOKEN || "").trim();
+const deplexoAppId = (process.env.DEPLEXO_APP_ID || "").trim();
+const deplexoApi = deplexoToken && deplexoAppId ? { token: deplexoToken, appId: deplexoAppId } : null;
+if (Boolean(deplexoToken) !== Boolean(deplexoAppId)) {
+  console.warn("[CONFIG] Set both DEPLEXO_TOKEN and DEPLEXO_APP_ID to enable account-level usage metrics.");
+}
+const app = createApp(source, { secret, mediaSecret, publicUrl, delivery, deplexoApi });
 console.log(`[Startup] Audio delivery: ${delivery ? delivery.url : "this service"}`);
 const port = Number(process.env.PORT || 8787);
 
