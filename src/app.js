@@ -19,7 +19,7 @@ const managerFormat = (rec) => {
  * secret set   -> routes live under /<secret>/...            (private link)
  * secret empty -> routes are open at /manifest.json, /search, /stream/:id   (OPEN_ACCESS=1)
  */
-export function createApp(source, { secret, mediaSecret, publicUrl, version = "1.0.0", delivery = null }) {
+export function createApp(source, { secret, mediaSecret, publicUrl, version = "1.0.0", delivery = null, deplexoApi = null }) {
   // delivery = { url, key, ttl }: audio is served by another host and this process never sends audio bytes.
   const deliveryUrl = (rec) => {
     const p = source.peerRef?.(rec);
@@ -103,6 +103,47 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
     } catch (error) {
       return { configured: true, available: false, error: error.name === "TimeoutError" ? "Delivery metrics timed out" : error.message };
     }
+  };
+  // Account-level usage comes from Deplexo User API, not the delivery process counters.
+  const readDeplexoAccountUsage = async () => {
+    if (!deplexoApi?.token || !deplexoApi?.appId) return { configured: false, available: false };
+    const headers = { Authorization: `Bearer ${deplexoApi.token}`, Accept: "application/json" };
+    const baseUrl = "https://deplexo.com/user/api/v1";
+    const request = async (path) => {
+      const response = await fetch(baseUrl + path, { headers, signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    };
+    const [usage, liveStats] = await Promise.allSettled([
+      request("/usage"),
+      request(`/apps/${encodeURIComponent(deplexoApi.appId)}/live-stats`)
+    ]);
+    const result = {
+      configured: true,
+      available: usage.status === "fulfilled" || liveStats.status === "fulfilled",
+      usage: usage.status === "fulfilled" ? usage.value : null,
+      liveStats: liveStats.status === "fulfilled" ? liveStats.value : null,
+      errors: {
+        usage: usage.status === "rejected" ? String(usage.reason?.message || usage.reason) : null,
+        liveStats: liveStats.status === "rejected" ? String(liveStats.reason?.message || liveStats.reason) : null
+      },
+      checkedAt: new Date().toISOString()
+    };
+    if (!result.available) result.error = result.errors.usage || result.errors.liveStats || "Deplexo usage unavailable";
+    return result;
+  };
+  const deplexoUsageCache = { value: null, checkedAt: 0, goodAt: 0 };
+  let deplexoUsageInflight = null;
+  const cachedDeplexoUsage = async () => {
+    if (!deplexoApi?.token || !deplexoApi?.appId) return { configured: false, available: false };
+    if (Date.now() - deplexoUsageCache.checkedAt > 60000 && !deplexoUsageInflight) {
+      deplexoUsageInflight = readDeplexoAccountUsage().then((value) => {
+        deplexoUsageCache.checkedAt = Date.now();
+        if (value.available || !deplexoUsageCache.value) { deplexoUsageCache.value = value; deplexoUsageCache.goodAt = Date.now(); }
+      }).finally(() => { deplexoUsageInflight = null; });
+    }
+    if (deplexoUsageInflight) await Promise.race([deplexoUsageInflight, new Promise((resolve) => setTimeout(resolve, deplexoUsageCache.value ? 150 : 900))]);
+    return deplexoUsageCache.value ? { ...deplexoUsageCache.value, ageMs: Date.now() - deplexoUsageCache.goodAt } : { configured: true, available: false, pending: Boolean(deplexoUsageInflight) };
   };
   const deliveryCache = { value: null, checkedAt: 0, goodAt: 0 };
   let deliveryInflight = null;
@@ -515,7 +556,8 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
           snapshotRestored: Boolean(source.snapshotRestored),
           snapshotImportBytes: Number(source.snapshotImportBytes) || 0,
           indexSource: source.snapshotRestored ? "Saved Messages export" : "local cache/current index",
-          delivery: await cachedDeliveryStats()
+          delivery: await cachedDeliveryStats(),
+          deplexoAccount: await cachedDeplexoUsage()
         });
       } catch (e) {
         log("manager_stats_failed", { error: e.message }, true);
@@ -769,7 +811,7 @@ button.quiet,.quiet{background:transparent!important;border-color:transparent!im
 <div class="split2 section">
 <div class="card panel"><div class="sectionhead"><div><strong>Streaming &amp; bandwidth</strong><p class="sub">Audio is delivered straight to your player by Deplexo</p></div></div>
 <div class="bigfig"><div class="kicker">Total audio transferred</div><div id="totalAudioBytes" class="metric skel">—</div><div class="hint">Render plus Deplexo audio bytes</div></div>
-<div class="mini"><div><span>Streamed by Deplexo</span><strong id="deliveryBytes" class="skel">—</strong></div><div><span>Served by Render</span><strong id="sent">—</strong></div><div><span>Streams · done / started</span><strong id="streams">—</strong></div><div><span>Deplexo streams</span><strong id="deliveryStreams" class="skel">—</strong></div></div></div>
+<div class="mini"><div><span>Streamed by Deplexo</span><strong id="deliveryBytes" class="skel">—</strong></div><div><span>Served by Render</span><strong id="sent">—</strong></div><div><span>Streams · done / started</span><strong id="streams">—</strong></div><div><span>Deplexo streams</span><strong id="deliveryStreams" class="skel">—</strong></div><div><span>Deplexo account bandwidth</span><strong id="accountBandwidth">Checking…</strong></div><div><span>Account usage status</span><strong id="accountUsageStatus">Waiting for API</strong></div></div></div>
 <div class="card panel"><div class="sectionhead"><div><strong>Service &amp; storage</strong><p class="sub">Health of this Render service</p></div><span id="backup" class="pill">Checking…</span></div>
 <div class="row"><span class="muted">Telegram connection</span><strong id="telegram">—</strong></div><div class="row"><span class="muted">Service uptime</span><strong id="uptime">—</strong></div><div class="row"><span class="muted">Search requests</span><strong id="searches">—</strong></div><div class="row"><span class="muted">Audio data</span><strong id="storageAudio">—</strong></div><div class="row"><span class="muted">Index records</span><strong id="storageRecords">—</strong></div><div class="row"><span class="muted">Saved Messages snapshot</span><strong id="snapshot">—</strong></div><p class="hint">The snapshot is the durable recovery copy for Render Free restarts.</p></div>
 </div>
@@ -873,7 +915,25 @@ set("#diagDeplexo",(D.ready===false?"Starting":"Ready")+((D.ageMs||0)>20000?" ·
 set("#diagDeplexoStreams",num(S.active)+" active · "+num(S.queued)+" queued · max "+num(S.max));
 set("#diagDeplexoFail",num(T.failed)+" failed · "+num(T.rejectedBusy)+" busy-rejected");
 set("#diagDeplexoUp",dur((Number(D.uptimeSec)||0)*1000)+(D.memory?.rssMB?" · "+D.memory.rssMB+" MB":""))}
-function renderStats(j){const dl=j.delivery||{};if(dl.available){deliveryLast=dl;deliveryAt=Date.now()}else if(deliveryLast)j.delivery=Object.assign({},deliveryLast);stats=j;
+function renderDeplexoAccount(A){
+const bytesEl=$("#accountBandwidth"),statusEl=$("#accountUsageStatus");
+if(!A||A.configured===false){bytesEl.textContent="Not configured";statusEl.textContent="Add DEPLEXO_TOKEN + DEPLEXO_APP_ID";return}
+if(!A.available){bytesEl.textContent=A.pending?"Loading…":"Unavailable";statusEl.textContent=A.error||A.errors?.usage||A.errors?.liveStats||"Check app:read scope and API credentials";return}
+const roots=[A.usage,A.liveStats].filter(Boolean),found=[];
+const visit=(value,path="",depth=0)=>{
+if(depth>6||value==null)return;
+if(Array.isArray(value)){value.slice(0,30).forEach((v,i)=>visit(v,path+"["+i+"]",depth+1));return}
+if(typeof value==="object"){for(const [k,v] of Object.entries(value)){const p=path?path+"."+k:k;if(/(bandwidth|transfer|egress|bytes.?out|outbound.?bytes|network.?out|bytes.?used|used.?bytes)/i.test(k)){if(typeof v==="number"||typeof v==="string")found.push({key:p,value:v});else visit(v,p,depth+1)}else if(typeof v==="object")visit(v,p,depth+1)}}
+};
+roots.forEach((v,i)=>visit(v,i===0?"usage":"liveStats"));
+const unique=found.filter((x,i)=>found.findIndex(y=>y.key===x.key)===i);
+if(unique.length){bytesEl.textContent=unique.slice(0,2).map(x=>typeof x.value==="number"&&/bytes/i.test(x.key)?fmt(x.value):String(x.value)).join(" · ")}
+else bytesEl.textContent="See API details";
+statusEl.title=JSON.stringify({usage:A.usage,liveStats:A.liveStats}).slice(0,4000);
+const age=Number(A.ageMs)||0;
+statusEl.textContent="Account API connected"+(age?" · updated "+dur(age)+" ago":"");
+};
+function renderStats(j){renderDeplexoAccount(j.deplexoAccount);const dl=j.delivery||{};if(dl.available){deliveryLast=dl;deliveryAt=Date.now()}else if(deliveryLast)j.delivery=Object.assign({},deliveryLast);stats=j;
 const D=j.delivery||{},T=D.totals||{},done=(Number(j.completedStreams)||0)+(Number(T.completed)||0),cut=(Number(j.interruptedStreams)||0)+(Number(T.interrupted)||0),began=(Number(j.streamRequests)||0)+(Number(T.started)||0),uniq=D.uniqueTracks!=null?D.uniqueTracks:j.uniqueSongsStreamed;
 tween($("#songs"),[j.indexedSongs],a=>num(Math.round(a[0])));tween($("#librarySize"),[j.indexedBytes],a=>fmt(a[0]));tween($("#played"),[uniq],a=>num(Math.round(a[0])));tween($("#sourceCount"),[j.channels?.length],a=>num(Math.round(a[0])));tween($("#sent"),[j.bytesServed],a=>fmt(a[0]));
 renderDelivery(j,dl);
