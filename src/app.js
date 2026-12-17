@@ -959,13 +959,13 @@ button.quiet,.quiet{background:transparent!important;border-color:transparent!im
 <aside id="nowCard" class="now" aria-live="polite"><div class="nowhead"><div class="nowtitle"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>NOW STREAMING</div><span class="nowvia">via Deplexo</span></div><div id="currentTracks" class="nowlist skel">Loading live streams</div></aside></section>
 <nav class="tabs"><button class="tab active" data-tab="overview">Overview</button><button class="tab" data-tab="sources">Sources & indexing</button><button class="tab" data-tab="library">Music library</button><button class="tab" data-tab="deployments">Deployments & logs</button><button class="tab" data-tab="activity">Activity & diagnostics</button><button class="tab" data-tab="settings">Usage settings</button></nav>
 <section id="overview" class="view active">
-<div class="card bw" aria-label="Monthly bandwidth used"><div class="bwhead"><strong>Bandwidth used this month</strong><span class="pill">Provider data</span></div><div class="bwgrid"><div class="bwrow"><div class="bwtop"><span>Deplexo · this app</span><strong id="deplexoBandwidthPercent">—</strong></div><div id="deplexoBandwidthUsed" class="bwused">—</div><div class="bwtrack"><i id="deplexoBandwidthBar"></i></div><small id="deplexoBandwidthStatus">Waiting for Deplexo…</small></div><div class="bwrow"><div class="bwtop"><span>Render · this service</span><strong id="renderBandwidthPercent">—</strong></div><div id="renderBandwidthUsed" class="bwused">—</div><div class="bwtrack"><i id="renderBandwidthBar"></i></div><small id="renderBandwidthStatus">Waiting for Render…</small></div></div></div>
 <div class="kpis">
 <div class="card kpi"><div class="kpihead"><span class="kicker">Indexed songs</span><i class="chip c1">♫</i></div><div id="songs" class="metric">—</div><div class="hint">Records in your library</div></div>
 <div class="card kpi"><div class="kpihead"><span class="kicker">Library size</span><i class="chip c2">▤</i></div><div id="librarySize" class="metric">—</div><div class="hint">Combined audio file sizes</div></div>
 <div class="card kpi"><div class="kpihead"><span class="kicker">Sources</span><i class="chip c3">◎</i></div><div id="sourceCount" class="metric">—</div><div class="hint">Telegram channels and groups</div></div>
 <div class="card kpi"><div class="kpihead"><span class="kicker">Songs streamed</span><i class="chip c4">▶</i></div><div id="played" class="metric">—</div><div class="hint">Unique songs fully delivered</div></div>
 </div>
+<div class="card bw section" aria-label="Monthly bandwidth used"><div class="bwhead"><strong>Bandwidth used this month</strong><span class="pill">Provider data</span></div><div class="bwgrid"><div class="bwrow"><div class="bwtop"><span>Deplexo · this app</span><strong id="deplexoBandwidthPercent">—</strong></div><div id="deplexoBandwidthUsed" class="bwused">—</div><div class="bwtrack"><i id="deplexoBandwidthBar"></i></div><small id="deplexoBandwidthStatus">Waiting for Deplexo…</small></div><div class="bwrow"><div class="bwtop"><span>Render · this service</span><strong id="renderBandwidthPercent">—</strong></div><div id="renderBandwidthUsed" class="bwused">—</div><div class="bwtrack"><i id="renderBandwidthBar"></i></div><small id="renderBandwidthStatus">Waiting for Render…</small></div></div></div>
 <div class="split2 section">
 <div class="card panel"><div class="sectionhead"><div><strong>Audio delivery · local counters</strong><p class="sub">Audio is delivered straight to your player by Deplexo</p></div></div>
 <div class="bigfig"><div class="kicker">Total audio transferred</div><div id="totalAudioBytes" class="metric skel">—</div><div class="hint">Audio bytes delivered by each service since its last restart. These live counters are not the providers’ authoritative monthly billing meters.</div></div>
@@ -1155,7 +1155,8 @@ function renderTelemetry(j){
  const mark=s=>s&&s.status==="stale"?" · STALE":"";
  const rb=R.bandwidth,rv=rb&&rb.value,du=D.usage,dv=du&&du.value;
  set("renderBandwidthPercent",rv?pct(rv.percent):NA);
- set("renderBandwidthUsed",rv&&has(rv.bytes)?fmt(rv.bytes)+" / "+(rv.allowanceBytes/1e9)+" GB configured allowance"+(rv.possiblyPartial?" · PARTIAL · counted since "+String(rv.firstPointAt).slice(0,10):"")+mark(rb):NA);
+ set("renderBandwidthUsed",rv&&has(rv.bytes)?fmt(rv.bytes)+" / "+(rv.allowanceBytes/1e9)+" GB"+mark(rb):NA);
+ const rbu=$("#renderBandwidthUsed");if(rbu)rbu.title=rv&&rv.possiblyPartial?"Counted since "+String(rv.firstPointAt).slice(0,10):"";
  set("renderBandwidthStatus","Render · service-level · "+tsState(rb));
  set("deplexoBandwidthPercent",dv?pct(dv.percent):NA);
  set("deplexoBandwidthUsed",dv&&has(dv.bandwidthUsedBytes)?fmt(dv.bandwidthUsedBytes)+" / "+(has(dv.bandwidthAllowanceBytes)?fmt(dv.bandwidthAllowanceBytes):"allowance unavailable")+mark(du):NA);

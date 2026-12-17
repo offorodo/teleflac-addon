@@ -459,7 +459,8 @@ test("dashboard renderer shows provider values, Unavailable, STALE and zero corr
     },
   });
   assert.equal(text("renderBandwidthPercent"), "82.07%");
-  assert.match(text("renderBandwidthUsed"), /PARTIAL · counted since/);
+  assert.equal(text("renderBandwidthUsed"), "4103653413B / 5 GB");
+  assert.equal(els.get("renderBandwidthUsed").title, "Counted since 2026-12-13");
   assert.match(text("renderBandwidthStatus"), /^Render · service-level · Current · last successful sync 5s ago/);
   assert.equal(text("renderCpu"), "2.12%");
   assert.equal(text("renderRam"), "41.66%");
