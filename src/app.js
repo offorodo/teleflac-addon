@@ -348,6 +348,19 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
   const channelIndex = () => ({
     byPeer: new Map((source.listChannels?.() || []).map(channel => [String(channel.peerId), channel]))
   });
+  // Keep parsed SQLite records in a compact process-local cache. Without this, every page/filter
+  // request reparses the entire (potentially 200k+) song index from SQLite JSON.
+  let managerRecordsCache = null;
+  let managerRecordsCacheSize = -1;
+  const managerRecords = () => {
+    const size = Number(source.size) || 0;
+    if (!managerRecordsCache || size !== managerRecordsCacheSize) {
+      managerRecordsCache = [...(source.records?.values?.() || [])];
+      managerRecordsCacheSize = size;
+    }
+    return managerRecordsCache;
+  };
+
   // Query the already-restored index without allocating and sorting a second full-library array.
   // A bounded max-heap retains only the best records needed for the requested page.
   const songRowsFor = (req, page, limit) => {
@@ -392,7 +405,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
       }
     };
     let order=0;
-    for (const rec of source.records?.values?.() || []) {
+    for (const rec of managerRecords()) {
       const currentOrder=order++;
       const ext=managerFormat(rec);
       if(format!=="all" && ext!==format) continue;
