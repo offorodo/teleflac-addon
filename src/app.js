@@ -184,7 +184,8 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
     if (deplexoUsageInflight) await Promise.race([deplexoUsageInflight, new Promise((resolve) => setTimeout(resolve, deplexoUsageCache.value ? 150 : 900))]);
     return deplexoUsageCache.value ? { ...deplexoUsageCache.value, ageMs: Date.now() - deplexoUsageCache.goodAt } : { configured: true, available: false, pending: Boolean(deplexoUsageInflight) };
   };
-  const renderBandwidthCache = { value: null, checkedAt: 0 };
+  const renderBandwidthCache = { value: null, checkedAt: 0, goodAt: 0 };
+  let renderBandwidthInflight = null;
   const readRenderMonthlyBandwidth = async () => {
     if (!renderApiConfig.token) return { configured: false, available: false };
     const now = new Date();
@@ -212,11 +213,14 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
     }
   };
   const cachedRenderBandwidth = async () => {
-    if (Date.now() - renderBandwidthCache.checkedAt > 60000) {
-      renderBandwidthCache.value = await readRenderMonthlyBandwidth();
-      renderBandwidthCache.checkedAt = Date.now();
+    if (Date.now() - renderBandwidthCache.checkedAt > 60000 && !renderBandwidthInflight) {
+      renderBandwidthInflight = readRenderMonthlyBandwidth().then((value) => {
+        renderBandwidthCache.checkedAt = Date.now();
+        if (value.available || !renderBandwidthCache.value) { renderBandwidthCache.value = value; renderBandwidthCache.goodAt = Date.now(); }
+      }).finally(() => { renderBandwidthInflight = null; });
     }
-    return renderBandwidthCache.value || { configured: Boolean(renderApiConfig.token), available: false };
+    if (renderBandwidthInflight) await Promise.race([renderBandwidthInflight, new Promise((resolve) => setTimeout(resolve, renderBandwidthCache.value ? 150 : 400))]);
+    return renderBandwidthCache.value ? { ...renderBandwidthCache.value, ageMs: Date.now() - renderBandwidthCache.goodAt } : { configured: Boolean(renderApiConfig.token), available: false, pending: Boolean(renderBandwidthInflight) };
   };
   const deliveryCache = { value: null, checkedAt: 0, goodAt: 0 };
   let deliveryInflight = null;
