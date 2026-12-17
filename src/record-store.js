@@ -70,6 +70,11 @@ class SqliteMap {
       after = rows[rows.length - 1].r;
     }
   }
+  beginBatch() {
+    try { this.db.exec("BEGIN"); } catch { return () => {}; }
+    let done = false;
+    return (commit = true) => { if (done) return; done = true; try { this.db.exec(commit ? "COMMIT" : "ROLLBACK"); } catch {} };
+  }
   *values() { for (const [, v] of this.entries()) yield v; }
   *keys() { for (const [k] of this.entries()) yield k; }
   [Symbol.iterator]() { return this.entries(); }

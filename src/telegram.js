@@ -281,6 +281,9 @@ export class TelegramSource {
     this.records = store.records;
     this.songs = store.songs;
     this._bytes = 0; // combined size of all indexed songs
+    this._changed = new Set();
+    this._overflow = false;
+    this.peerStats = new Map();
     this.indexDirty = false; // true when search/get adds a record not yet saved to the snapshot
     this.peers = new Map(); // peerId -> input entity
     this.msgCache = new Map(); // id -> {msg, at}
@@ -323,10 +326,27 @@ export class TelegramSource {
     this.records.set(rec.id, rec);
     this.songs.set(key, [...(this.songs.get(key) || []), rec.id]);
     this._bytes += rec.size || 0;
+    this._bumpPeer(rec, 1);
+    this._touch(rec.id);
     this.indexDirty = true;
     return !old && !copies.length;
   }
 
+  _touch(id) {
+    if (this._overflow) return;
+    this._changed.add(String(id));
+    if (this._changed.size > 2000) { this._overflow = true; this._changed.clear(); }
+  }
+  takeChanges() {
+    const changes = this._overflow ? null : [...this._changed];
+    this._changed.clear(); this._overflow = false;
+    return changes;
+  }
+  _bumpPeer(rec, sign) {
+    const key = String(rec.peerId), stats = this.peerStats.get(key) || { songs: 0, bytes: 0 };
+    stats.songs += sign; stats.bytes += sign * (Number(rec.size) || 0);
+    if (stats.songs > 0) this.peerStats.set(key, stats); else this.peerStats.delete(key);
+  }
   removeRecord(id) {
     const rec = this.records.get(id);
     if (!rec) return;
@@ -336,6 +356,8 @@ export class TelegramSource {
     if (rest.length) this.songs.set(key, rest);
     else this.songs.delete(key);
     this._bytes -= rec.size || 0;
+    this._bumpPeer(rec, -1);
+    this._touch(id);
     this.indexDirty = true;
   }
 
@@ -644,6 +666,7 @@ export class TelegramSource {
 
   async loadCache() {
     if (!this.cacheFile || !fs.existsSync(this.cacheFile)) return;
+    const finishBatch = this.records.beginBatch?.() || (() => {});
     try {
       const cacheBytes = fs.statSync(this.cacheFile).size;
       logEvent("index_cache_load_started", { bytes: cacheBytes });
@@ -674,9 +697,15 @@ export class TelegramSource {
       this.songs.clear();
       this.maxId.clear();
       this._bytes = 0;
+      this.peerStats.clear();
+      this._changed.clear();
+      this._overflow = true;
       this.indexDirty = false;
       this.indexedOnce = false;
       logEvent("index_cache_load_failed", { error: e.message }, true);
+      finishBatch(false);
+    } finally {
+      finishBatch(true);
     }
   }
 

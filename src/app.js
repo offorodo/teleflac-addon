@@ -104,6 +104,19 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
       return { configured: true, available: false, error: error.name === "TimeoutError" ? "Delivery metrics timed out" : error.message };
     }
   };
+  const deliveryCache = { value: null, checkedAt: 0, goodAt: 0 };
+  let deliveryInflight = null;
+  const cachedDeliveryStats = async () => {
+    if (!delivery?.url || !delivery?.key) return { configured: false, available: false };
+    if (Date.now() - deliveryCache.checkedAt > 1000 && !deliveryInflight) {
+      deliveryInflight = readDeliveryStats().then((value) => {
+        deliveryCache.checkedAt = Date.now();
+        if (value.available) { deliveryCache.value = value; deliveryCache.goodAt = Date.now(); }
+      }).finally(() => { deliveryInflight = null; });
+    }
+    if (deliveryInflight) await Promise.race([deliveryInflight, new Promise((resolve) => setTimeout(resolve, deliveryCache.value ? 150 : 800))]);
+    return deliveryCache.value ? { ...deliveryCache.value, ageMs: Date.now() - deliveryCache.goodAt } : { configured: true, available: false, pending: Boolean(deliveryInflight) };
+  };
   const notFound = (res) => res.status(404).end();
   // After a Render cold start Telegram needs a few seconds. Wait for it (BitChord allows ~10 s per
   // source) rather than answering with an empty result that BitChord would cache for 10 minutes.
@@ -348,30 +361,47 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
   const channelIndex = () => ({
     byPeer: new Map((source.listChannels?.() || []).map(channel => [String(channel.peerId), channel]))
   });
-  // Keep parsed SQLite records in a compact process-local cache. Without this, every page/filter
-  // request reparses the entire (potentially 200k+) song index from SQLite JSON.
-  let managerRecordsCache = null;
-  let managerRecordsCacheSize = -1;
+  const peerTotals = () => {
+    const songCounts = new Map(), channelBytes = new Map();
+    if (source.peerStats instanceof Map) {
+      for (const [key, st] of source.peerStats) { songCounts.set(key, st.songs); channelBytes.set(key, st.bytes); }
+    } else {
+      for (const track of source.records?.values?.() || []) {
+        const key = String(track.peerId);
+        songCounts.set(key, (songCounts.get(key) || 0) + 1);
+        channelBytes.set(key, (channelBytes.get(key) || 0) + (Number(track.size) || 0));
+      }
+    }
+    return { songCounts, channelBytes };
+  };
+  // Incrementally maintain normalized dashboard rows from the source change journal.
+  let managerRecordsCache = null, managerRecordsCacheSize = -1, managerPositions = null;
+  const managerItem = (rec) => {
+    const title = rec.title || "Untitled", artist = rec.artist || "", album = rec.album || "", fileName = rec.fileName || "";
+    return { rec, ext: managerFormat(rec), title, artist, album, fileName,
+      titleKey: title.toLowerCase(), artistKey: artist.toLowerCase(), fileNameKey: fileName.toLowerCase(),
+      searchKey: [title, artist, album, fileName, rec.id, rec.msgId, rec.peerId].join(" ").toLowerCase(),
+      size: Number(rec.size) || 0, duration: Number(rec.duration) || 0,
+      peerId: String(rec.peerId), msgId: rec.msgId || 0, date: Number(rec.date) || 0 };
+  };
   const managerRecords = () => {
     const size = Number(source.size) || 0;
-    if (!managerRecordsCache || size !== managerRecordsCacheSize) {
-      // Parse SQLite JSON and normalize searchable/sortable fields only once per index version.
-      managerRecordsCache = [...(source.records?.values?.() || [])].map((rec) => {
-        const title = rec.title || "Untitled";
-        const artist = rec.artist || "";
-        const album = rec.album || "";
-        const fileName = rec.fileName || "";
-        return {
-          rec, ext: managerFormat(rec), title, artist, album, fileName,
-          titleKey: title.toLowerCase(), artistKey: artist.toLowerCase(),
-          fileNameKey: fileName.toLowerCase(),
-          searchKey: [title, artist, album, fileName, rec.id, rec.msgId, rec.peerId].join(" ").toLowerCase(),
-          size: Number(rec.size) || 0, duration: Number(rec.duration) || 0,
-          peerId: String(rec.peerId), msgId: rec.msgId || 0, date: Number(rec.date) || 0
-        };
-      });
-      managerRecordsCacheSize = size;
+    const changes = typeof source.takeChanges === "function" ? source.takeChanges() : undefined;
+    if (!managerRecordsCache || changes === null || (changes === undefined && size !== managerRecordsCacheSize)) {
+      managerRecordsCache = [...(source.records?.values?.() || [])].map(managerItem);
+      managerPositions = null;
+    } else if (changes?.length) {
+      managerPositions ||= new Map(managerRecordsCache.map((item, i) => [String(item.rec.id), i]));
+      let removed = false;
+      for (const id of changes) {
+        const key = String(id), rec = source.records.get(id), at = managerPositions.get(key);
+        if (rec && at !== undefined) managerRecordsCache[at] = managerItem(rec);
+        else if (rec) { managerPositions.set(key, managerRecordsCache.length); managerRecordsCache.push(managerItem(rec)); }
+        else if (at !== undefined) { managerRecordsCache[at] = null; managerPositions.delete(key); removed = true; }
+      }
+      if (removed) { managerRecordsCache = managerRecordsCache.filter(Boolean); managerPositions = null; }
     }
+    managerRecordsCacheSize = size;
     return managerRecordsCache;
   };
 
@@ -461,25 +491,13 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
     const guard = (req, res, next) => (safeEqual(req.params.secret, secret) ? next() : notFound(res));
     app.get("/:secret/manage", guard, (_req, res) => res.set("Cache-Control", "no-store").type("html").send(MANAGE_HTML));
     app.get("/:secret/admin/channels", guard, (_req, res) => {
-      const songCounts = new Map();
-      const channelBytes = new Map();
-      for (const track of source.records?.values?.() || []) {
-        const key = String(track.peerId);
-        songCounts.set(key, (songCounts.get(key) || 0) + 1);
-        channelBytes.set(key, (channelBytes.get(key) || 0) + (Number(track.size) || 0));
-      }
+      const { songCounts, channelBytes } = peerTotals();
       const channels = source.listChannels().map(channel => ({ ...channel, songs: songCounts.get(String(channel.peerId)) || 0, bytes: channelBytes.get(String(channel.peerId)) || 0 }));
       res.set("Cache-Control", "no-store").json({ channels, indexed: source.size });
     });
     app.get("/:secret/admin/stats", guard, async (_req, res) => {
       try {
-        const songCounts = new Map();
-        const channelBytes = new Map();
-        for (const track of source.records?.values?.() || []) {
-          const key = String(track.peerId);
-          songCounts.set(key, (songCounts.get(key) || 0) + 1);
-          channelBytes.set(key, (channelBytes.get(key) || 0) + (Number(track.size) || 0));
-        }
+        const { songCounts, channelBytes } = peerTotals();
         const channels = source.listChannels().map(channel => ({
           ...channel,
           songs: songCounts.get(String(channel.peerId)) || 0,
@@ -497,7 +515,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
           snapshotRestored: Boolean(source.snapshotRestored),
           snapshotImportBytes: Number(source.snapshotImportBytes) || 0,
           indexSource: source.snapshotRestored ? "Saved Messages export" : "local cache/current index",
-          delivery: await readDeliveryStats()
+          delivery: await cachedDeliveryStats()
         });
       } catch (e) {
         log("manager_stats_failed", { error: e.message }, true);
