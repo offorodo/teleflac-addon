@@ -722,7 +722,8 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
           indexSource: source.snapshotRestored ? "Saved Messages export" : "local cache/current index",
           delivery: await cachedDeliveryStats(),
           deplexoAccount: await cachedDeplexoUsage(),
-          renderResources: await runtimeResources(),\n          renderBandwidth: await cachedRenderBandwidth()
+          renderResources: await runtimeResources(),
+          renderBandwidth: await cachedRenderBandwidth()
         });
       } catch (e) {
         log("manager_stats_failed", { error: e.message }, true);
