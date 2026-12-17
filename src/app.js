@@ -924,6 +924,18 @@ button.quiet,.quiet{background:transparent!important;border-color:transparent!im
 .kpihead .kicker{font-size:13px;font-weight:600}
 .chip{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-size:16px;font-style:normal}
 .c1{background:#e8f1ff;color:#0071e3}.c2{background:#e9f8ef;color:#1f9d55}.c3{background:#fff3e2;color:#c26a00}.c4{background:#f2eaff;color:#7c3aed}
+.bw{padding:14px 16px!important;margin-bottom:14px}
+.bwhead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.bwhead strong{font-size:14px;letter-spacing:-.02em}
+.bwgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.bwrow{background:#f5f5f7;border-radius:13px;padding:10px 12px;min-width:0}
+.bwtop{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#6e6e73}
+.bwtop strong{color:#1d1d1f;font-variant-numeric:tabular-nums}
+.bwused{font-size:17px;font-weight:650;letter-spacing:-.02em;color:#1d1d1f;margin-top:3px;overflow-wrap:anywhere}
+.bwtrack{height:5px;border-radius:5px;background:#e4e4e9;overflow:hidden;margin:7px 0 5px}
+.bwtrack i{display:block;height:100%;width:0;background:#0071e3;border-radius:5px;transition:width .3s}
+.bwrow small{display:block;font-size:10.5px;line-height:1.35;color:#86868b;overflow-wrap:anywhere}
+@media(max-width:600px){.bwgrid{grid-template-columns:1fr}}
 .split2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px}
 .panel .sectionhead{align-items:flex-start;margin-bottom:6px}
 .panel .sectionhead strong{font-size:16px;letter-spacing:-.02em}
@@ -947,6 +959,7 @@ button.quiet,.quiet{background:transparent!important;border-color:transparent!im
 <aside id="nowCard" class="now" aria-live="polite"><div class="nowhead"><div class="nowtitle"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>NOW STREAMING</div><span class="nowvia">via Deplexo</span></div><div id="currentTracks" class="nowlist skel">Loading live streams</div></aside></section>
 <nav class="tabs"><button class="tab active" data-tab="overview">Overview</button><button class="tab" data-tab="sources">Sources & indexing</button><button class="tab" data-tab="library">Music library</button><button class="tab" data-tab="deployments">Deployments & logs</button><button class="tab" data-tab="activity">Activity & diagnostics</button><button class="tab" data-tab="settings">Usage settings</button></nav>
 <section id="overview" class="view active">
+<div class="card bw" aria-label="Monthly bandwidth used"><div class="bwhead"><strong>Bandwidth used this month</strong><span class="pill">Provider data</span></div><div class="bwgrid"><div class="bwrow"><div class="bwtop"><span>Deplexo · this app</span><strong id="deplexoBandwidthPercent">—</strong></div><div id="deplexoBandwidthUsed" class="bwused">—</div><div class="bwtrack"><i id="deplexoBandwidthBar"></i></div><small id="deplexoBandwidthStatus">Waiting for Deplexo…</small></div><div class="bwrow"><div class="bwtop"><span>Render · this service</span><strong id="renderBandwidthPercent">—</strong></div><div id="renderBandwidthUsed" class="bwused">—</div><div class="bwtrack"><i id="renderBandwidthBar"></i></div><small id="renderBandwidthStatus">Waiting for Render…</small></div></div></div>
 <div class="kpis">
 <div class="card kpi"><div class="kpihead"><span class="kicker">Indexed songs</span><i class="chip c1">♫</i></div><div id="songs" class="metric">—</div><div class="hint">Records in your library</div></div>
 <div class="card kpi"><div class="kpihead"><span class="kicker">Library size</span><i class="chip c2">▤</i></div><div id="librarySize" class="metric">—</div><div class="hint">Combined audio file sizes</div></div>
@@ -960,7 +973,6 @@ button.quiet,.quiet{background:transparent!important;border-color:transparent!im
 <div class="card panel"><div class="sectionhead"><div><strong>Service &amp; storage</strong><p class="sub">Health of this Render service</p></div><span id="backup" class="pill">Checking…</span></div>
 <div class="row"><span class="muted">Telegram connection</span><strong id="telegram">—</strong></div><div class="row"><span class="muted">Service uptime</span><strong id="uptime">—</strong></div><div class="row"><span class="muted">Search requests</span><strong id="searches">—</strong></div><div class="row"><span class="muted">Indexed source size</span><strong id="storageAudio">—</strong></div><div class="row"><span class="muted">Index records</span><strong id="storageRecords">—</strong></div><div class="row"><span class="muted">Saved Messages snapshot</span><strong id="snapshot">—</strong></div><p class="hint">The snapshot is the durable recovery copy for Render Free restarts.</p></div>
 </div>
-<div class="card panel section"><div class="sectionhead"><div><strong>Provider monthly bandwidth</strong><p class="sub">Reported by the Render and Deplexo APIs. Local audio counters are not used here.</p></div><span class="pill">Provider data</span></div><div class="mini"><div><span>Render · this service</span><strong id="renderBandwidthPercent">—</strong><small id="renderBandwidthUsed">—</small><small id="renderBandwidthStatus" style="display:block">Waiting for Render…</small></div><div><span>Deplexo · this app</span><strong id="deplexoBandwidthPercent">—</strong><small id="deplexoBandwidthUsed">—</small><small id="deplexoBandwidthStatus" style="display:block">Waiting for Deplexo…</small></div></div></div>
 <div class="card scan section"><div class="split"><strong>Indexing progress</strong><strong id="scanPercent" class="metric" style="font-size:19px">—</strong></div><div class="track"><div id="scanBar" class="bar"></div></div><div class="scanmeta"><span id="scanMessage">Waiting for scan status…</span><span id="scanDetail"></span></div></div>
 <div class="card section"><div class="sectionhead"><strong>Recent activity</strong><button class="quiet" data-goto="activity">View all →</button></div><div id="recent" class="activity muted">No activity yet.</div></div></section>
 <section id="sources" class="view"><div class="sectionhead"><div><strong>Telegram sources</strong><p class="sub">Add or remove channels and groups included in your library.</p></div><button id="sourceRefresh" class="quiet">↻ Refresh list</button></div><div class="card formcard"><strong>Add a source</strong><p class="sub">Your Telegram account must already have access to the source.</p><form id="add"><label class="label" for="channel">Channel ID, @username or t.me link</label><input class="input" id="channel" placeholder="-1001234567890 or @username" maxlength="200" required><label class="label">Initial indexing mode</label><label class="choice"><input type="radio" name="initialMode" value="all" checked><span><b>Index all audio</b><small>Keep every valid audio post on the first scan.</small></span></label><label class="choice"><input type="radio" name="initialMode" value="popular"><span><b>One-time popularity filter</b><small>Keep songs with more than 5 reactions OR views above channel average. Future uploads are always indexed without filters.</small></span></label><div class="split" style="margin-top:12px"><span class="hint">The initial scan starts automatically.</span><button id="submit" class="primary">＋ Add source</button></div></form><div id="addStatus" class="status" role="status"></div></div><div class="sectionhead section"><div><strong>Configured sources <span id="sourceLabel" class="muted"></span></strong><p class="sub">Song counts are shown separately for each channel.</p></div></div><div class="toolbar"><input id="sourceSearch" class="input search" placeholder="Search source name or ID…"><select id="sourceSort" class="input" style="width:auto"><option value="songs">Most songs</option><option value="name">Name A–Z</option></select></div><div id="channels" class="channels section"><div class="empty">Loading sources…</div></div><div class="note">Removing a source deletes its indexed songs and checkpoint. Copies from other channels remain.</div></section>
@@ -1156,6 +1168,8 @@ function renderTelemetry(j){
   set(prefix+"Ram",m?pct(m.percent):NA);
   set(prefix+"RamDetail",m&&has(m.used)?(m.used/1048576).toFixed(2)+" / "+(has(m.limit)?(m.limit/1048576).toFixed(2):"limit unavailable")+" MiB"+mark(s):why);
  };
+ const bar=(id,v)=>{const el=$("#"+id);if(el&&el.style)el.style.width=(v&&has(v.percent)?Math.min(100,v.percent):0)+"%"};
+ bar("renderBandwidthBar",rv);bar("deplexoBandwidthBar",dv);
  show("render",R.resources);show("deplexo",D.live);
  set("resourceStatus","Render: "+tsState(R.resources)+" | Deplexo: "+tsState(D.live));
  const a=j.audio&&j.audio.activeStreams;

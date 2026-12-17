@@ -85,7 +85,7 @@ test("dashboard favicon and deployment monitor endpoints are present",async()=>{
   assert.ok(page.includes('PLAYER STOPPED REQUEST · '),"player-cancelled transfers are explained");
   assert.ok(page.includes('TELEGRAM CONNECTION · Sender stalled; reconnecting to Telegram'),"Telegram reconnect messages are explained");
   assert.ok(page.includes('TELEGRAM CONNECTION WARNING · Telegram update loop timed out'),"Telegram timeout messages are explained");
-  assert.ok(page.includes('Provider monthly bandwidth'),"provider usage has its own section");
+  assert.ok(page.includes('Bandwidth used this month'),"provider usage has its own section");
   assert.ok(page.includes('Audio delivery · local counters'),"local counters are labelled as local");
   assert.ok(page.includes('id="deplexoBandwidthUsed"'));
   assert.ok(page.includes('id="renderBandwidthUsed"'));
