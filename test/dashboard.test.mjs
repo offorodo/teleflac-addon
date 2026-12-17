@@ -76,6 +76,12 @@ test("dashboard favicon and deployment monitor endpoints are present",async()=>{
   assert.ok(page.includes('data-tab="deployments"'));
   assert.ok(page.includes('id="renderDeployLogs"'));
   assert.ok(page.includes('id="deplexoDeployLogs"'));
+  assert.ok(page.includes('100 GB / month'),"Deplexo monthly allowance is visible");
+  assert.ok(page.includes('5 GB / month'),"Render monthly allowance is visible");
+  assert.ok(page.includes('id="deplexoBandwidthUsed"'));
+  assert.ok(page.includes('id="renderBandwidthUsed"'));
+  assert.ok(page.includes('function renderBandwidth(j)'));
+  assert.ok(!page.includes('const roots=[A.usage,A.liveStats]'),"live RAM stats must not be mistaken for account bandwidth");
   const deployments=await fetch(url("deployments")).then(r=>r.json());
   assert.equal(deployments.render.configured,false);
   assert.equal(deployments.deplexo.configured,false);
