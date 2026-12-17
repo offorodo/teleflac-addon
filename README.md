@@ -123,7 +123,7 @@ Use the **Render manifest URL**, not the Deplexo URL.
 
 ## Logs and scan progress
 
-In Render, open your service and select **Logs**. You can see Telegram connection, indexing, search and stream activity there. Scan progress is shown as a percentage when the total is known.
+In Render, open your service and select **Logs**. You can see Telegram connection, indexing, search and stream activity there. Scan progress is shown as a percentage when the total is known. The manager dashboard also reads Deplexo's delivery counters and shows audio bytes streamed, active/started delivery streams, and combined audio transferred. These Deplexo counters are measured since its current process started; they reset if Deplexo restarts, so use Deplexo's account usage page for the authoritative monthly transfer total.
 
 ## Important notes
 
