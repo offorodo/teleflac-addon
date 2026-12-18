@@ -75,6 +75,8 @@ test("dashboard favicon and deployment monitor endpoints are present",async()=>{
   const page=await fetch(base+"/"+SECRET+"/manage").then(r=>r.text());
   assert.ok(page.includes('rel="icon"'));
   assert.ok(page.includes('data-tab="deployments"'));
+  assert.ok(!page.includes('data-tab="activity"'),"Activity & diagnostics is removed from dashboard navigation");
+  assert.ok(!page.includes('data-tab="settings"'),"Usage settings is removed from dashboard navigation");
   assert.ok(page.includes('id="renderDeployLogs"'));
   assert.ok(page.includes('id="deplexoDeployLogs"'));
   assert.ok(page.includes("function readableDeplexoLine(raw)"),"Deplexo logs have a readable formatter");
