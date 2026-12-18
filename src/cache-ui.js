@@ -15,18 +15,28 @@ const css = `
 .cm-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 14px}
 .cm-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .cm-ev td{font-size:12px}.cm-ev td:first-child{white-space:nowrap;color:#6e6e73}
-.cm-key{grid-template-columns:repeat(4,minmax(0,1fr))!important}
-@media(max-width:700px){.cm-key{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+.cm-strip{display:flex;flex-wrap:wrap;gap:0;margin:14px 0 4px;border-top:1px solid #ececf0}
+.cm-strip>div{flex:1 1 140px;padding:12px 16px 4px 0}
+.cm-strip b{display:block;font-size:22px;font-weight:700;letter-spacing:-.01em}
+.cm-strip span{font-size:12px;color:#6e6e73}
+.cm-rows{display:block;margin:4px 0 10px}
+.cm-rows>div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid #f0f0f3;font-size:13px}
+.cm-rows>div:last-child{border-bottom:0}
+.cm-rows span{color:#6e6e73}.cm-rows b{font-weight:600;text-align:right}.cm-rows i{font-style:normal;color:#8e8e93;font-size:12px;margin-left:6px}
+.cm-legend{margin-top:10px;font-size:13px}
+.cm-legend>div{display:flex;gap:8px;align-items:baseline;padding:4px 0}
+.cm-legend em{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none;transform:translateY(0)}
+.cm-legend b{min-width:56px}.cm-legend span{color:#6e6e73}
+.cm-cold{background:#c7c7cc}
+.cm-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 36px}
+@media(max-width:700px){.cm-cols{grid-template-columns:1fr}}
 .cm-head{font-size:18px;font-weight:700;line-height:1.35;margin:2px 0 4px}
 .cm-det{margin-top:14px;border:1px solid #e8e8ed;border-radius:14px;padding:4px 14px;background:#fff}
 .cm-det>summary{cursor:pointer;font-weight:700;padding:10px 0;list-style:none}
 .cm-det>summary::-webkit-details-marker{display:none}
 .cm-det>summary:after{content:"Show";float:right;font-weight:600;font-size:12px;color:#6e6e73}
 .cm-det[open]>summary:after{content:"Hide"}
-.cm-tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
-.cm-tier{border-radius:12px;padding:10px 12px;background:#f7f7f9}
-.cm-tier b{display:block;font-size:20px}.cm-tier span{font-size:12px;color:#6e6e73}
-@media(max-width:700px){.cm-tiers{grid-template-columns:repeat(1,minmax(0,1fr))}.cm-form,.cm-two{grid-template-columns:repeat(1,minmax(0,1fr))}}
+@media(max-width:700px){.cm-form,.cm-two{grid-template-columns:repeat(1,minmax(0,1fr))}}
 `;
 
 const sectionHtml = `
@@ -35,13 +45,14 @@ const sectionHtml = `
 <div class="card panel section">
 <div id="cmHeadline" class="cm-head">Loading…</div>
 <div class="sub"><span id="cmState" class="cm-badge">&#8212;</span> <span id="cmStateNote"></span></div>
-<div id="cmKey" class="tmp-grid cm-key" style="margin-top:12px"></div>
-<div class="cm-tiers">
-<div class="cm-tier"><b id="cmTHot">&#8212;</b><strong>Hot</strong><br><span>Songs you play again and again. Kept in memory for the fastest answers.</span></div>
-<div class="cm-tier"><b id="cmTWarm">&#8212;</b><strong>Warm</strong><br><span>Songs searched or played recently. Kept in memory for a while.</span></div>
-<div class="cm-tier"><b id="cmTCold">&#8212;</b><strong>Cold</strong><br><span>Everything else. Always safe in the saved index and found on demand.</span></div>
+<div id="cmKey" class="cm-strip"></div>
+<div class="cm-stack" id="cmStack" style="margin-top:14px"></div>
+<div class="cm-legend">
+<div><em class="cm-hot"></em><b>Hot <span id="cmTHot">&#8212;</span></b><span>Songs you play again and again. Kept in memory for the fastest answers.</span></div>
+<div><em class="cm-warm"></em><b>Warm <span id="cmTWarm">&#8212;</span></b><span>Searched or played recently. Kept in memory for a while.</span></div>
+<div><em class="cm-cold"></em><b>Cold <span id="cmTCold">&#8212;</span></b><span>Everything else. Always safe in the saved index and found on demand.</span></div>
 </div>
-<div class="cm-stack" id="cmStack"></div><div class="sub" id="cmStackLabel"></div>
+<div class="sub" id="cmStackLabel" style="margin-top:6px"></div>
 <div class="sub">Clearing or evicting Hot and Warm never removes a song from your library.</div>
 </div>
 
@@ -72,8 +83,7 @@ const sectionHtml = `
 </div>
 
 <details class="cm-det"><summary>Speed and activity details <span class="cm-tag cm-measured">measured</span></summary>
-<div id="cmCat" class="tmp-grid"></div>
-<div id="cmPerf" class="tmp-grid" style="margin-top:10px"></div>
+<div class="cm-cols"><div id="cmCat" class="cm-rows"></div><div id="cmPerf" class="cm-rows"></div></div>
 <div class="tmp-scroll" style="margin-top:10px"><table class="tmp-table"><thead><tr><th>Search answered by</th><th>Searches</th><th>Average</th><th>Median</th><th>95th percentile</th><th>Slowest</th></tr></thead><tbody id="cmLat"></tbody></table></div>
 <div class="sub" id="cmCatSrc" style="padding-bottom:10px"></div>
 </details>
@@ -81,9 +91,9 @@ const sectionHtml = `
 <details class="cm-det"><summary>Memory details</summary>
 <div class="sub">Render&#39;s memory limit covers the whole container (Node, SQLite, the Telegram client and stream buffers), not only the JavaScript heap.</div>
 <div class="cm-h"><strong>Process and container</strong><span class="cm-tag cm-measured">measured</span></div>
-<div id="cmMemM" class="tmp-grid"></div>
+<div id="cmMemM" class="cm-rows"></div>
 <div class="cm-h"><strong>Cache memory</strong><span class="cm-tag cm-estimated">estimated</span><span class="sub">from a per-record cost model, not a heap snapshot</span></div>
-<div id="cmMemE" class="tmp-grid" style="padding-bottom:10px"></div>
+<div id="cmMemE" class="cm-rows" style="padding-bottom:10px"></div>
 </details>
 
 <details class="cm-det"><summary>Cache events and evictions</summary>
@@ -92,7 +102,7 @@ const sectionHtml = `
 </details>
 </section>`;
 
-const overviewHtml = "<div class=\"card panel\" id=\"cacheOverview\" aria-label=\"Cache manager overview\"><div class=\"sectionhead\"><div><strong>Cache manager</strong><p class=\"sub\" id=\"coHeadline\">Loading&hellip;</p></div><button class=\"quiet\" data-goto=\"cachemgr\">Open tab &rarr;</button></div><div class=\"mini\"><div><span>Songs indexed</span><strong id=\"coTotal\">&mdash;</strong></div><div><span>Kept in memory</span><strong id=\"coCached\">&mdash;</strong></div><div><span>Answered instantly</span><strong id=\"coRate\">&mdash;</strong></div><div><span>Memory</span><strong id=\"coState\">&mdash;</strong></div></div></div>";
+const overviewHtml = "<div class=\"card panel\" id=\"cacheOverview\" aria-label=\"Cache manager overview\"><div class=\"sectionhead\"><div><strong>Cache manager</strong><p class=\"sub\" id=\"coHeadline\">Loading&hellip;</p></div><button class=\"quiet\" data-goto=\"cachemgr\">Open tab &rarr;</button></div><div class=\"cm-strip\"><div><span>Songs indexed</span><b id=\"coTotal\">&mdash;</b></div><div><span>Kept in memory</span><b id=\"coCached\">&mdash;</b></div><div><span>Answered instantly</span><b id=\"coRate\">&mdash;</b></div><div><span>Memory</span><b id=\"coState\">&mdash;</b></div></div></div>";
 
 const js = `
 (function(){
@@ -102,8 +112,9 @@ function jpost(path,body){return api(path,{method:"POST",headers:{"Content-Type"
 function num(n){return n==null?"—":Number(n).toLocaleString()}
 function fb(n){if(n==null)return "—";var u=["B","KB","MB","GB"],i=0,v=Number(n);while(v>=1024&&i<3){v/=1024;i++}return (i===0?v.toFixed(0):v.toFixed(1))+" "+u[i]}
 function ms(n){return n==null?"—":(n<10?n.toFixed(2):n.toFixed(1))+" ms"}
-function stat(label,value,sub){return el("div",{class:"tmp-stat"},[el("b",{text:value}),el("span",{text:label+(sub?" · "+sub:"")})])}
-function fill(id,items){var g=$(id);g.textContent="";items.forEach(function(s){g.appendChild(stat(s[0],s[1],s[2]))})}
+function fill(id,items){var g=$(id);g.textContent="";var strip=g.classList.contains("cm-strip");items.forEach(function(s){
+  if(strip)g.appendChild(el("div",null,[el("b",{text:s[1]}),el("span",{text:s[0]+(s[2]?" · "+s[2]:"")})]));
+  else g.appendChild(el("div",null,[el("span",{text:s[0]}),el("b",null,[s[1],s[2]?el("i",{text:s[2]}):null])]))})}
 function row(cells){return el("tr",null,cells.map(function(c){return el("td",{text:c==null?"—":String(c)})}))}
 function empty(tb,cols,text){tb.textContent="";var td=el("td",{colspan:String(cols),class:"sub",text:text});tb.appendChild(el("tr",null,[td]))}
 
@@ -136,7 +147,7 @@ function render(c){
   fill("#cmCat",[["Indexed audio files",num(cat.totalIndexedFiles),"all tiers"],["Distinct songs",num(cat.distinctSongs)],["Audio variants",num(cat.audioVariants)],["In Hot",num(cat.hot)],["In Warm",num(cat.warm)],["In Cold only",num(cat.cold)],["Cached in RAM",num(cat.cached)],["Share cached",cat.cachedPercent+"%"]]);
   var t=Math.max(1,cat.totalIndexedFiles),st=$("#cmStack");st.textContent="";
   st.appendChild(el("i",{class:"cm-hot",style:"width:"+Math.max(cat.hot?0.5:0,cat.hot/t*100)+"%"}));st.appendChild(el("i",{class:"cm-warm",style:"width:"+Math.max(cat.warm?0.5:0,cat.warm/t*100)+"%"}));
-  $("#cmStackLabel").textContent="Hot "+num(cat.hot)+" · Warm "+num(cat.warm)+" · the rest of the catalogue is read from the index when needed. Index size on disk: "+fb(cat.indexFileBytes);
+  $("#cmStackLabel").textContent="Saved index size on disk: "+fb(cat.indexFileBytes);
   fill("#cmPerf",[["Hot hits",num(p.hotHits)],["Warm hits",num(p.warmHits)],["Known misses",num(p.negativeHits)],["Cold index lookups",num(p.coldLookups)],["Cache hit rate",p.hitRate==null?"—":p.hitRate+"%"],["Failed cold lookups",num(p.failedColdLookups)],["Promotions",num(p.promotions),num(p.promotionsToHot)+" to Hot"],["Demotions",num(p.demotions)],["Evictions",num(p.evictions)],["Invalidations",num(p.invalidations)],["Shared identical searches",num(p.singleFlightShared)],["Streams counted",num(p.streams.successful),num(p.streams.failed)+" failed · "+num(p.streams.partial)+" partial"]]);
   var lb=$("#cmLat");lb.textContent="";[["Hot","hot"],["Warm","warm"],["Known miss","negative"],["Cold index","cold"]].forEach(function(r){var s=p.latencyMs[r[1]];lb.appendChild(row([r[0],num(s.count),ms(s.avgMs),ms(s.p50Ms),ms(s.p95Ms),ms(s.maxMs)]))});
   var ab=$("#cmArtists");ab.textContent="";if(!p.topArtists.length)empty(ab,3,"No artist searches yet.");p.topArtists.forEach(function(a){ab.appendChild(row([a.name,a.score,a.songs]))});
