@@ -36,6 +36,7 @@ function openDatabase(dir) {
 
 /** The subset of the Map interface the addon uses, backed by one SQLite table. Insertion order is kept. */
 class SqliteMap {
+  static clears = 0;
   constructor(db, table, { extraColumns = "" } = {}) {
     this.db = db;
     db.exec(`CREATE TABLE ${table} (k TEXT UNIQUE NOT NULL, v TEXT NOT NULL, hay TEXT${extraColumns})`);
@@ -51,6 +52,12 @@ class SqliteMap {
     };
     this.table = table;
     this._size = 0;
+    this.epoch = `${process.pid}-${Date.now()}-${table}`; // identifies this working database; rowids are only comparable within one epoch
+    this.q.pageN = p("SELECT rowid AS r, v FROM $t WHERE rowid > ? ORDER BY rowid LIMIT ?");
+  }
+  /** Keyset page for readers outside the addon's own flow (the backup comparer): { cursor, value } rows after a rowid. */
+  pageAfter(after = 0, limit = 500) {
+    return this.q.pageN.all(Number(after) || 0, Math.max(1, Math.min(5000, limit | 0))).map((row) => ({ cursor: row.r, value: JSON.parse(row.v) }));
   }
   get size() { return this._size; }
   /** Exact row count straight from the database (not the in-process counter). */
@@ -70,7 +77,7 @@ class SqliteMap {
     if (gone) this._size--;
     return gone;
   }
-  clear() { this.q.clear.run(); this._size = 0; }
+  clear() { this.q.clear.run(); this._size = 0; this.epoch = `${process.pid}-${Date.now()}-${this.table}-${++SqliteMap.clears}`; } // rowids restart after a clear, so readers must start over
   // Read in pages, so callers may delete entries while iterating and no cursor is held open.
   *entries() {
     for (let after = 0; ;) {
@@ -187,10 +194,9 @@ class RecordTable extends SqliteMap {
   }
 
   clear() {
-    this.q.clear.run();
+    super.clear(); // empties the table and starts a new epoch, so the backup comparer restarts its pass
     this.db.exec("DELETE FROM artist_links");
     if (this.features.fts) this.db.exec("DELETE FROM records_fts");
-    this._size = 0;
   }
 
   /** Approximate size of the database file in bytes. */

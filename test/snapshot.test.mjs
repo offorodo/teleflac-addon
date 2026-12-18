@@ -18,7 +18,7 @@ function snapshot(id, caption = `${TAG} previous snapshot`) {
   return { id, message: caption, media: { document: { size: 10 } } };
 }
 
-test("findSnapshots paginates through every matching Saved Messages page", async () => {
+test("findSnapshots paginates through every matching snapshot-channel page", async () => {
   const { source, dataDir } = makeSource();
   try {
     const all = Array.from({ length: 205 }, (_, i) => snapshot(205 - i));
@@ -36,6 +36,30 @@ test("findSnapshots paginates through every matching Saved Messages page", async
     assert.equal(found[0].id, 205);
     assert.equal(found.at(-1).id, 1);
     assert.deepEqual(offsets, [0, 106, 6]);
+  } finally {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test("main-index export uses the configured shared snapshot destination", async () => {
+  const { source, dataDir } = makeSource();
+  try {
+    const peers = [];
+    source.snapshotPeer = { id: 987, title: "TeleFLAC snapshots" };
+    source.client = {
+      async sendFile(peer, options) {
+        peers.push(peer);
+        return snapshot(1000, options.caption);
+      },
+      async getMessages(peer, options) {
+        peers.push(peer);
+        return [snapshot(1000, options.search ? `${TAG} 0 songs 2026-12-18T00:00:00.000Z` : "")];
+      },
+      async deleteMessages(peer) { peers.push(peer); },
+    };
+    await source.uploadSnapshot();
+    assert.ok(peers.length > 0);
+    assert.ok(peers.every((peer) => peer === source.snapshotPeer), "upload, verification search and cleanup all use the configured destination");
   } finally {
     fs.rmSync(dataDir, { recursive: true, force: true });
   }

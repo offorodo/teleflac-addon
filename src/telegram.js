@@ -274,8 +274,10 @@ export class TelegramSource {
     this.initialScanModes = new Map(); // peerId -> "all" | "popular"; removed after the first successful scan
     this.indexing = false;
     this.scanProgress = { active: false, channel: "", pass: 0, percent: 0, checked: 0, total: 0, message: "Waiting for first scan" };
-    this.snapshotSaved = false; // true once a snapshot exists in Saved Messages
-    this.snapshotRestored = false; // true when the current in-memory index was restored from Saved Messages
+    this.snapshotSaved = false; // true once a main-index snapshot exists in the configured snapshot channel
+    this.snapshotRestored = false; // true when the current index was restored from the configured snapshot channel
+    this.snapshotPeer = "me"; // backwards-compatible until a dedicated snapshot channel is configured
+    this.snapshotChannelId = "";
     this.snapshotImportBytes = 0;
     // records: id -> record. songs: songKey -> ids kept under it (each a clearly different length).
     const store = createIndexStore(dataDir);
@@ -400,6 +402,7 @@ export class TelegramSource {
     logEvent("startup_loading_channels");
     try { await this.client.getDialogs({ limit: 300 }); } catch (e) { logEvent("channel_dialog_warmup_failed", { error: e.message }, true); }
     await this.restoreSavedChannels();
+    await this.restoreSnapshotDestination();
     for (const ref of this.cfg.channels) {
       try {
         const entity = await this.resolve(ref);
@@ -789,8 +792,29 @@ export class TelegramSource {
     }
   }
 
-  /** Snapshot files in Saved Messages, newest first. */
-  async findSnapshots({ strict = false } = {}) {
+  /** Set the shared destination used by main-index snapshots. Backup & recovery uses this same channel. */
+  async setSnapshotChannel(ref) {
+    const entity = await this.resolve(ref);
+    this.snapshotPeer = entity;
+    this.snapshotChannelId = String(entity.id);
+    this.snapshotSaved = false;
+    logEvent("snapshot_destination_configured", { channel: entity.title || entity.username || this.snapshotChannelId });
+    return { id: this.snapshotChannelId, title: entity.title || entity.username || this.snapshotChannelId };
+  }
+
+  /** Read persisted backup settings before startup recovery, so the main index restores from the same channel. */
+  async restoreSnapshotDestination() {
+    try {
+      const raw = await this.loadStateDoc("teleflac-backup-config-v1");
+      const cfg = raw ? JSON.parse(raw) : null;
+      if (cfg?.snapshotChannel) await this.setSnapshotChannel(cfg.snapshotChannel);
+    } catch (e) {
+      logEvent("snapshot_destination_restore_failed", { error: e.message }, true);
+    }
+  }
+
+  /** Main-index snapshot files in the configured destination, newest first. */
+  async findSnapshots({ strict = false, peer = this.snapshotPeer || "me" } = {}) {
     const isSnap = (m) => m?.media && typeof m.message === "string" && m.message.startsWith(SNAP_TAG);
     const hits = new Map();
     const pageSize = 100;
@@ -801,8 +825,8 @@ export class TelegramSource {
       while (true) {
         const options = { search: SNAP_TAG, limit: pageSize };
         if (offsetId) options.offsetId = offsetId;
-        const page = await this.client.getMessages("me", options);
-        if (!Array.isArray(page)) throw new Error("Telegram returned an invalid Saved Messages search page");
+        const page = await this.client.getMessages(peer, options);
+        if (!Array.isArray(page)) throw new Error("Telegram returned an invalid snapshot-channel search page");
         for (const message of page) {
           if (isSnap(message) && Number(message.id) > 0) hits.set(Number(message.id), message);
         }
@@ -810,7 +834,7 @@ export class TelegramSource {
         const ids = page.map((message) => Number(message?.id)).filter((id) => Number.isSafeInteger(id) && id > 0);
         const nextOffset = ids.length ? Math.min(...ids) : 0;
         if (!nextOffset || (offsetId && nextOffset >= offsetId)) {
-          throw new Error("Telegram Saved Messages search pagination did not advance; refusing incomplete cleanup");
+          throw new Error("Telegram snapshot-channel search pagination did not advance; refusing incomplete cleanup");
         }
         offsetId = nextOffset;
       }
@@ -823,7 +847,7 @@ export class TelegramSource {
 
     if (!strict && !hits.size) {
       try {
-        const recent = await this.client.getMessages("me", { limit: 100 });
+        const recent = await this.client.getMessages(peer, { limit: 100 });
         for (const message of recent) {
           if (isSnap(message) && Number(message.id) > 0) hits.set(Number(message.id), message);
         }
@@ -842,7 +866,7 @@ export class TelegramSource {
     try {
       logEvent("snapshot_import_started");
       const [latest] = await this.findSnapshots();
-      if (!latest) { logEvent("snapshot_import_skipped", { reason: "no saved index found; a full scan will be needed" }); return; }
+      if (!latest) { logEvent("snapshot_import_skipped", { reason: "no main-index snapshot found in the configured destination; a scan may be needed" }); return; }
       fs.mkdirSync(this.cfg.dataDir, { recursive: true });
       const total = Number(latest.media?.document?.size || 0);
       let lastPercent = 0;
@@ -885,7 +909,7 @@ export class TelegramSource {
     }
   }
 
-  /** After the index is saved to disk: gzip it, send it to Saved Messages, then delete the older copies. */
+  /** Export the existing index cache to the configured snapshot channel, then prune older main-index snapshots. This never scans Telegram. */
   async uploadSnapshot() {
     if (!this.cacheFile || !fs.existsSync(this.cacheFile)) return;
     const gz = this.cacheFile + ".gz";
@@ -911,7 +935,8 @@ export class TelegramSource {
       // Upload first so the last known-good snapshot remains available until the new file exists.
       const snapshotCaption = `${SNAP_TAG} ${this.records.size} songs ${new Date().toISOString()}`;
       let lastUploadPercent = 0;
-      const uploaded = await this.client.sendFile("me", {
+      const peer = this.snapshotPeer || "me";
+      const uploaded = await this.client.sendFile(peer, {
         file: gz,
         caption: snapshotCaption,
         forceDocument: true,
@@ -934,7 +959,7 @@ export class TelegramSource {
       // Require a complete Telegram search before deleting anything. If sendFile did not
       // return a message ID, identify this exact upload by its unique caption; never assume
       // the newest search result is the upload because Telegram search indexing can lag.
-      const snapshots = await this.findSnapshots({ strict: true });
+      const snapshots = await this.findSnapshots({ strict: true, peer });
       const uploadedByCaption = snapshots.find((message) =>
         message?.media && message.message === snapshotCaption
       );
@@ -942,7 +967,7 @@ export class TelegramSource {
         uploadedMessage?.media && uploadedMessage.message === snapshotCaption;
       const keepId = returnedMessageIsExactUpload ? uploadedId : Number(uploadedByCaption?.id || 0);
       if (!keepId) {
-        throw new Error("New index upload could not be verified in Saved Messages; preserving every existing snapshot.");
+        throw new Error("New main-index snapshot could not be verified in the configured snapshot channel; preserving every existing snapshot.");
       }
 
       const obsoleteIds = [...new Set(snapshots
@@ -955,7 +980,7 @@ export class TelegramSource {
           // Telegram delete requests are kept to small batches to avoid oversized RPCs.
           for (let offset = 0; offset < obsoleteIds.length; offset += 100) {
             const batch = obsoleteIds.slice(offset, offset + 100);
-            await this.client.deleteMessages("me", batch, { revoke: true });
+            await this.client.deleteMessages(peer, batch, { revoke: true });
             deleted += batch.length;
           }
         } catch (e) {

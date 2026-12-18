@@ -76,3 +76,10 @@ Thresholds can also be changed from the dashboard (Cache manager tab). The dashb
 - Format-wide delete still materialises the matching ids.
 - Duplicate grouping uses Unicode-aware normalisation, so groups can differ slightly from before.
 - No audio prewarm buffers are kept.
+
+## Working alongside Backup & recovery
+
+- The backup system keeps its own SQLite file (`backup-v1.db`) and reads the main index only through `records.pageAfter()` and `records.epoch`. The cache manager keeps its statistics in `cache-stats-v1.json`; neither writes to the other's files.
+- `RecordTable.clear()` calls the base `clear()`, so a cleared index starts a new epoch and the backup comparer restarts its pass; the FTS and artist tables are emptied in the same step.
+- Snapshot restore and cache loading both go through `addRecord`, which notifies the cache, so cached results never outlive an index change.
+- `test/cache-backup-interop.test.mjs` runs both systems over the real SQLite store.

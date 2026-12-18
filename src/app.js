@@ -8,6 +8,8 @@ import { TempAddonStore, TempAddonError } from "./temp-addons.js";
 import { CapacityEstimator } from "./capacity.js";
 import { TEMP_UI } from "./temp-ui.js";
 import { CACHE_UI } from "./cache-ui.js";
+import { BACKUP_UI } from "./backup/ui.js";
+import { mountBackupRoutes } from "./backup/routes.js";
 
 const TEMP_TAG = "teleflac-temp-v1"; // Saved Messages document holding temporary addon state
 const TEMP_LINK_CEILING_SECONDS = Number(process.env.TEMP_STREAM_TTL) >= 60 ? Number(process.env.TEMP_STREAM_TTL) : 3600;
@@ -1010,6 +1012,8 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
         res.json(result);
       } catch (e) { res.status(400).json({ error: e.message }); }
     });
+    // ---- backup & recovery (separate index; see src/backup) ----
+    mountBackupRoutes(app, { guard, getService: () => app.locals.backup || null });
     // ---- indexing capacity ----
     app.get("/:secret/admin/capacity", guard, tempAdmin(async (_req, res) => res.json(await capacity.estimate({ providerLimitBytes: providerMemoryLimit() }))));
     app.post("/:secret/admin/capacity/safety", guard, tempAdmin(async (req, res) => {
@@ -1211,7 +1215,7 @@ button.quiet,.quiet{background:transparent!important;border-color:transparent!im
 <header class="top"><div class="brand"><div class="logo">♫</div><div><div class="eyebrow">YOUR PERSONAL MUSIC CLOUD</div><h1>TeleFLAC</h1><p class="sub">Channel manager · Library · Sources · Streaming · Service health</p></div></div><div class="actions"><span class="pill"><i id="healthdot" class="dot"></i><span id="health">Connecting…</span></span><button id="refresh" class="quiet">↻ Refresh</button></div></header>
 <section class="hero hero2"><div class="heroText"><h2>All your music.<br>One beautiful place.</h2><p>Your Telegram music library, thoughtfully organized. Discover, manage and stream with ease.</p><div class="actions"><button id="scanNow" class="primary">▶ Scan for new songs</button><button id="export" class="quiet">⇩ Export report</button></div></div>
 <aside id="nowCard" class="now" aria-live="polite"><div class="nowhead"><div class="nowtitle"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>NOW STREAMING</div><span class="nowvia">via Deplexo</span></div><div id="currentTracks" class="nowlist skel">Loading live streams</div></aside></section>
-<nav class="tabs"><button class="tab active" data-tab="overview">Overview</button><button class="tab" data-tab="sources">Sources & indexing</button><button class="tab" data-tab="library">Music library</button><button class="tab" data-tab="deployments">Deployments & logs</button><button class="tab" data-tab="activity">Activity & diagnostics</button><button class="tab" data-tab="settings">Usage settings</button></nav>
+<nav class="tabs"><button class="tab active" data-tab="overview">Overview</button><button class="tab" data-tab="sources">Sources & indexing</button><button class="tab" data-tab="library">Music library</button><button class="tab" data-tab="deployments">Deployments & logs</button></nav>
 <section id="overview" class="view active">
 <div class="kpis">
 <div class="card kpi"><div class="kpihead"><span class="kicker">Indexed songs</span><i class="chip c1">♫</i></div><div id="songs" class="metric">—</div><div class="hint">Records in your library</div></div>
@@ -1224,9 +1228,10 @@ button.quiet,.quiet{background:transparent!important;border-color:transparent!im
 <div class="card panel"><div class="sectionhead"><div><strong>Audio delivery · local counters</strong><p class="sub">Audio is delivered straight to your player by Deplexo</p></div></div>
 <div class="bigfig"><div class="kicker">Total audio transferred</div><div id="totalAudioBytes" class="metric skel">—</div><div class="hint">Audio bytes delivered by each service since its last restart. These live counters are not the providers’ authoritative monthly billing meters.</div></div>
 <div class="mini"><div><span>Streamed by Deplexo</span><strong id="deliveryBytes" class="skel">—</strong></div><div><span>Served directly by Render</span><strong id="sent">—</strong></div><div><span>Streams · done / started</span><strong id="streams">—</strong></div><div><span>Deplexo streams</span><strong id="deliveryStreams" class="skel">—</strong></div><div><span>Active streams</span><strong id="activeStreams">—</strong></div></div></div>
+BACKUP_OVERVIEW_SLOT
 </div>
 <div class="card scan section"><div class="split"><strong>Indexing progress</strong><strong id="scanPercent" class="metric" style="font-size:19px">—</strong></div><div class="track"><div id="scanBar" class="bar"></div></div><div class="scanmeta"><span id="scanMessage">Waiting for scan status…</span><span id="scanDetail"></span></div></div>
-<div class="card section"><div class="sectionhead"><strong>Recent activity</strong><button class="quiet" data-goto="activity">View all →</button></div><div id="recent" class="activity muted">No activity yet.</div></div></section>
+<div class="card section"><div class="sectionhead"><strong>Recent activity</strong><button class="quiet" data-goto="deployments">View logs →</button></div><div id="recent" class="activity muted">No activity yet.</div></div></section>
 <section id="sources" class="view"><div class="sectionhead"><div><strong>Telegram sources</strong><p class="sub">Add or remove channels and groups included in your library.</p></div><button id="sourceRefresh" class="quiet">↻ Refresh list</button></div><div class="card formcard"><strong>Add a source</strong><p class="sub">Your Telegram account must already have access to the source.</p><form id="add"><label class="label" for="channel">Channel ID, @username or t.me link</label><input class="input" id="channel" placeholder="-1001234567890 or @username" maxlength="200" required><label class="label">Initial indexing mode</label><label class="choice"><input type="radio" name="initialMode" value="all" checked><span><b>Index all audio</b><small>Keep every valid audio post on the first scan.</small></span></label><label class="choice"><input type="radio" name="initialMode" value="popular"><span><b>One-time popularity filter</b><small>Keep songs with more than 5 reactions OR views above channel average. Future uploads are always indexed without filters.</small></span></label><div class="split" style="margin-top:12px"><span class="hint">The initial scan starts automatically.</span><button id="submit" class="primary">＋ Add source</button></div></form><div id="addStatus" class="status" role="status"></div></div><div class="sectionhead section"><div><strong>Configured sources <span id="sourceLabel" class="muted"></span></strong><p class="sub">Song counts are shown separately for each channel.</p></div></div><div class="toolbar"><input id="sourceSearch" class="input search" placeholder="Search source name or ID…"><select id="sourceSort" class="input" style="width:auto"><option value="songs">Most songs</option><option value="name">Name A–Z</option></select></div><div id="channels" class="channels section"><div class="empty">Loading sources…</div></div><div class="note">Removing a source deletes its indexed songs and checkpoint. Copies from other channels remain.</div></section>
 <section id="library" class="view">
 <div class="sectionhead"><div><strong>Indexed music library</strong><p class="sub">Search and manage indexed Telegram audio records. Deleting here removes only the index entry, never the Telegram file.</p></div><button id="libraryRefresh" class="quiet">↻ Refresh library</button></div>
@@ -1453,11 +1458,12 @@ const MANAGE_HTML = (() => {
   };
   let html = MANAGE_BASE;
   html = swap(html, "</style></head><body><main class=\"wrap\">", (a) => TEMP_UI.css + a);
-  html = swap(html, '<button class="tab" data-tab="settings">Usage settings</button>', (a) => a + TEMP_UI.tabButton);
+  html = swap(html, '<button class="tab" data-tab="deployments">Deployments & logs</button>', (a) => a + TEMP_UI.tabButton + BACKUP_UI.tabButton);
   html = swap(html, '<section id="sources" class="view">', (a) => a + TEMP_UI.capacityHtml);
-  html = swap(html, '<section id="settings" class="view">', (a) => TEMP_UI.sectionHtml + a);
-  html = swap(html, "</script></body></html>", (a) => TEMP_UI.js + a);
-  // The Cache manager tab sits after Temporary addons; its script runs after the temporary-addons script.
+  html = swap(html, "BACKUP_OVERVIEW_SLOT", () => BACKUP_UI.overviewHtml);
+  html = swap(html, '<section id="settings" class="view">', (a) => TEMP_UI.sectionHtml + BACKUP_UI.sectionHtml + a);
+  html = swap(html, "</script></body></html>", (a) => TEMP_UI.js + BACKUP_UI.js + a);
+  // The Cache manager tab sits after Temporary addons; its script runs after the temporary-addons and backup scripts.
   html = swap(html, "</style></head><body><main class=\"wrap\">", (a) => CACHE_UI.css + a);
   html = swap(html, TEMP_UI.tabButton, (a) => a + CACHE_UI.tabButton);
   html = swap(html, '<section id="settings" class="view">', (a) => CACHE_UI.sectionHtml + a);
