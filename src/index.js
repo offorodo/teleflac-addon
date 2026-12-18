@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { createApp } from "./app.js";
 import { TelegramSource } from "./telegram.js";
 import { MIN_KEY_LENGTH } from "./token.js";
+import { startBackup } from "./backup/boot.js";
 
 // Optional split deployment: with both set, BitChord fetches audio from DELIVERY_URL instead of from here.
 const deliveryUrl = (process.env.DELIVERY_URL || "").trim().replace(/\/+$/, "");
@@ -80,6 +81,7 @@ app.listen(port, () => {
 source.start().then(() => {
   console.log("[Addon Ready] Telegram music source initialized");
   app.locals.initTempAddons();
+  startBackup({ source, app }).catch((e) => console.error("[Backup] could not start; the addon is unaffected:", e.message));
   const host = publicUrl || "https://<your-service>.onrender.com";
   console.log(`[Addon] BitChord manifest: ${host}${openAccess ? "" : "/<ADDON_SECRET>"}/manifest.json`);
 }).catch((e) => { console.error("[Startup Failed]", e.message); process.exit(1); });

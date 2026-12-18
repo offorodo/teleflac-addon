@@ -7,6 +7,8 @@ import crypto from "node:crypto";
 import { TempAddonStore, TempAddonError } from "./temp-addons.js";
 import { CapacityEstimator } from "./capacity.js";
 import { TEMP_UI } from "./temp-ui.js";
+import { BACKUP_UI } from "./backup/ui.js";
+import { mountBackupRoutes } from "./backup/routes.js";
 
 const TEMP_TAG = "teleflac-temp-v1"; // Saved Messages document holding temporary addon state
 const TEMP_LINK_CEILING_SECONDS = Number(process.env.TEMP_STREAM_TTL) >= 60 ? Number(process.env.TEMP_STREAM_TTL) : 3600;
@@ -968,6 +970,8 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
         res.json(result);
       } catch (e) { res.status(400).json({ error: e.message }); }
     });
+    // ---- backup & recovery (separate index; see src/backup) ----
+    mountBackupRoutes(app, { guard, getService: () => app.locals.backup || null });
     // ---- indexing capacity ----
     app.get("/:secret/admin/capacity", guard, tempAdmin(async (_req, res) => res.json(await capacity.estimate({ providerLimitBytes: providerMemoryLimit() }))));
     app.post("/:secret/admin/capacity/safety", guard, tempAdmin(async (req, res) => {
@@ -1385,10 +1389,10 @@ const MANAGE_HTML = (() => {
   };
   let html = MANAGE_BASE;
   html = swap(html, "</style></head><body><main class=\"wrap\">", (a) => TEMP_UI.css + a);
-  html = swap(html, '<button class="tab" data-tab="settings">Usage settings</button>', (a) => a + TEMP_UI.tabButton);
+  html = swap(html, '<button class="tab" data-tab="settings">Usage settings</button>', (a) => a + TEMP_UI.tabButton + BACKUP_UI.tabButton);
   html = swap(html, '<section id="sources" class="view">', (a) => a + TEMP_UI.capacityHtml);
-  html = swap(html, '<section id="settings" class="view">', (a) => TEMP_UI.sectionHtml + a);
-  html = swap(html, "</script></body></html>", (a) => TEMP_UI.js + a);
+  html = swap(html, '<section id="settings" class="view">', (a) => TEMP_UI.sectionHtml + BACKUP_UI.sectionHtml + a);
+  html = swap(html, "</script></body></html>", (a) => TEMP_UI.js + BACKUP_UI.js + a);
   return html;
 })();
 
