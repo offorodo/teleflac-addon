@@ -2,6 +2,8 @@
 // no dollar-brace, no backslashes below. All dynamic text goes through textContent.
 const tabButton = '<button class="tab" data-tab="backup">Backup & recovery</button>';
 
+const overviewHtml = "<div class=\"card panel\" id=\"backupOverview\" aria-label=\"Backup and recovery overview\"><div class=\"sectionhead\"><div><strong>Backup &amp; recovery</strong><p class=\"sub\">Archive health and latest recovery point</p></div><button class=\"quiet\" data-goto=\"backup\">Open tab →</button></div><div class=\"mini\"><div><span>Status</span><strong id=\"bkOverviewStatus\">Loading…</strong></div><div><span>Backup index</span><strong id=\"bkOverviewCount\">—</strong></div><div><span>Verified variants</span><strong id=\"bkOverviewVerified\">—</strong></div><div><span>Missing variants</span><strong id=\"bkOverviewMissing\">—</strong></div><div><span>Latest snapshot</span><strong id=\"bkOverviewSnapshot\">—</strong></div><div><span>Recovery</span><strong id=\"bkOverviewRecovery\">—</strong></div></div><div class=\"hint\" id=\"bkOverviewNote\">Backup status will appear here.</div></div>";
+
 const sectionHtml = `
 <section id="backup" class="view"><div class="sectionhead"><div><strong>Backup & recovery</strong><p class="sub">Keeps your music in a private archive channel with its own index, and saves daily snapshots of that index in a second channel. The main index is never changed by this section.</p></div><button id="bkRefresh" class="quiet">↻ Refresh</button></div>
 <div id="bkBanner" class="tmp-warn" hidden></div>
@@ -35,8 +37,21 @@ function stat(label,value,sub){return el("div",{class:"tmp-stat"},[el("b",{text:
 function fill(id,rows){var g=$(id);g.textContent="";rows.forEach(function(r){g.appendChild(stat(r[0],r[1],r[2]))})}
 function pbar(label,s,note){var w=el("div",{style:"margin:12px 0"});w.appendChild(el("div",{class:"toolbar",style:"justify-content:space-between"},[el("strong",{text:label}),el("span",{class:"sub",text:num(s.done)+" of "+num(s.total)+" · "+s.percent+"%"+(s.remaining?" · "+num(s.remaining)+" remaining":"")})]));w.appendChild(el("div",{class:"tmp-mini",style:"height:9px"},[el("i",{style:"width:"+s.percent+"%"})]));if(note)w.appendChild(el("div",{class:"sub",text:note}));return w}
 function gateText(g){if(!g)return "Ready to transfer";var m={not_configured:"Archive channel not configured",paused:"Paused by you",awaiting_scan:"Waiting for the initial archive scan to finish",blocked:"Blocked: "+(g.reason||""),floodwait:"Telegram FloodWait: resumes in "+dur(g.waitMs),waiting_window:"Waiting for the backup window (opens in "+dur(g.opensInMs)+")",memory_pause:"Paused to protect memory",yielding_to_playback:"Yielding to active playback"};return m[g.state]||g.state}
+function renderOverview(st){
+  var set=function(id,value){var n=$(id);if(n)n.textContent=value};
+  var a=st.archive||{},snap=st.snapshots||{},latest=snap.latest||{},rec=snap.recovery||{},gate=st.gate||{};
+  var state=!st.configured?"Not configured":(st.memory&&st.memory.level==="critical"?"Memory protection":gate.state==="paused"?"Paused":st.task?"Running":gate.state==="floodwait"?"FloodWait":gate.state==="waiting_window"?"Waiting for window":a.scanStatus==="complete"?"Healthy":"Setup / scan needed");
+  set("#bkOverviewStatus",state);
+  set("#bkOverviewCount",st.configured?num(a.totalVariants||0):"—");
+  set("#bkOverviewVerified",st.configured?num(a.verified||0):"—");
+  set("#bkOverviewMissing",st.configured?num(a.missing||0):"—");
+  set("#bkOverviewSnapshot",latest.created_at?when(latest.created_at)+" · "+(latest.status||"pending"):"None yet");
+  set("#bkOverviewRecovery",rec.status||"Idle");
+  set("#bkOverviewNote",!st.configured?"Configure the archive channel in Backup & recovery to enable backups.":(st.task?"Current task: "+st.task.replace(/_/g," "):gateText(gate)));
+}
 function render(st){
   BK.st=st;
+  renderOverview(st);
   var c=st.config,b=$("#bkBanner");
   if(document.activeElement!==$("#bkArchive"))$("#bkArchive").value=c.archiveChannel||"";
   if(document.activeElement!==$("#bkSnapChan"))$("#bkSnapChan").value=c.snapshotChannel||"";
@@ -84,7 +99,8 @@ $("#bkSnap").onclick=function(){act("snapshot",{},"Snapshot created and verified
 $("#bkRestore").onclick=function(){if(!window.confirm("Restore the backup index from the newest valid snapshot? This REPLACES the current backup index and queue. Telegram messages and the main index are not touched."))return;act("restore",{confirm:"RESTORE"},"Restore finished.")};
 $("#bkReset").onclick=function(){if(!window.confirm("Reset the backup index and queue? Telegram messages and the main index are not touched, but you will need to scan the archive again."))return;act("reset",{confirm:"RESET"},"Backup index cleared.")};
 document.querySelector('.tab[data-tab="backup"]').addEventListener("click",load);
-setInterval(function(){var v=document.getElementById("backup");if(v&&v.classList.contains("active"))load()},6000);
+load();
+setInterval(function(){load()},10000);
 })();
 `;
 

@@ -1160,6 +1160,7 @@ button.quiet,.quiet{background:transparent!important;border-color:transparent!im
 <div class="card panel"><div class="sectionhead"><div><strong>Audio delivery · local counters</strong><p class="sub">Audio is delivered straight to your player by Deplexo</p></div></div>
 <div class="bigfig"><div class="kicker">Total audio transferred</div><div id="totalAudioBytes" class="metric skel">—</div><div class="hint">Audio bytes delivered by each service since its last restart. These live counters are not the providers’ authoritative monthly billing meters.</div></div>
 <div class="mini"><div><span>Streamed by Deplexo</span><strong id="deliveryBytes" class="skel">—</strong></div><div><span>Served directly by Render</span><strong id="sent">—</strong></div><div><span>Streams · done / started</span><strong id="streams">—</strong></div><div><span>Deplexo streams</span><strong id="deliveryStreams" class="skel">—</strong></div><div><span>Active streams</span><strong id="activeStreams">—</strong></div></div></div>
+BACKUP_OVERVIEW_SLOT
 </div>
 <div class="card scan section"><div class="split"><strong>Indexing progress</strong><strong id="scanPercent" class="metric" style="font-size:19px">—</strong></div><div class="track"><div id="scanBar" class="bar"></div></div><div class="scanmeta"><span id="scanMessage">Waiting for scan status…</span><span id="scanDetail"></span></div></div>
 <div class="card section"><div class="sectionhead"><strong>Recent activity</strong><button class="quiet" data-goto="activity">View all →</button></div><div id="recent" class="activity muted">No activity yet.</div></div></section>
@@ -1391,6 +1392,7 @@ const MANAGE_HTML = (() => {
   html = swap(html, "</style></head><body><main class=\"wrap\">", (a) => TEMP_UI.css + a);
   html = swap(html, '<button class="tab" data-tab="settings">Usage settings</button>', (a) => a + TEMP_UI.tabButton + BACKUP_UI.tabButton);
   html = swap(html, '<section id="sources" class="view">', (a) => a + TEMP_UI.capacityHtml);
+  html = swap(html, "BACKUP_OVERVIEW_SLOT", () => BACKUP_UI.overviewHtml);
   html = swap(html, '<section id="settings" class="view">', (a) => TEMP_UI.sectionHtml + BACKUP_UI.sectionHtml + a);
   html = swap(html, "</script></body></html>", (a) => TEMP_UI.js + BACKUP_UI.js + a);
   return html;
