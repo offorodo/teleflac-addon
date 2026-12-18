@@ -129,7 +129,12 @@ export class BackupService {
       return { state: "ran", task: "audit", result: r };
     }
     if (open && cfg.snapshotChannelId && this._snapshotDue(now)) {
-      await this._run("snapshot", () => createSnapshot({ db: this.db, transport: this.transport, log: this.log, channelId: cfg.snapshotChannelId, dir: this.dir, retain: cfg.snapshotRetention, now: () => this.now() }));
+      if (this.transport.source?.indexing) return { state: "waiting", task: "main_index_scan" };
+      await this._run("snapshot", async () => {
+        const source = this.transport.source;
+        if (source?.ready && source.records?.size) { source.saveCache(); await source.uploadSnapshot(); }
+        return createSnapshot({ db: this.db, transport: this.transport, log: this.log, channelId: cfg.snapshotChannelId, dir: this.dir, retain: cfg.snapshotRetention, now: () => this.now() });
+      });
       return { state: "ran", task: "snapshot" };
     }
     if (this.worker.gate()) return this.worker.gate();
@@ -144,13 +149,14 @@ export class BackupService {
   }
 
   _snapshotDue(now) {
-    const last = this.db.get("SELECT max(created_at) t FROM snapshots WHERE status='verified'")?.t;
+    const last = this.db.get("SELECT max(created_at) t FROM snapshots WHERE status='verified' AND channel_id=?", String(this.cfg.snapshotChannelId || ""))?.t;
     return !last || localDate(last, this.cfg.timezone) < localDate(now, this.cfg.timezone);
   }
 
   // ---------------- controls ----------------
   /** Validate and apply settings. Channel references are checked against Telegram (read access and permission to post). */
   async configure(input, { confirm = false } = {}) {
+    const snapshotChanged = input.snapshotChannel !== undefined && String(input.snapshotChannel).trim() !== this.cfg.snapshotChannel;
     const next = { ...this.cfg };
     for (const k of ["timezone", "windowStart", "windowEnd"]) if (input[k] !== undefined) next[k] = String(input[k]).trim();
     for (const k of ["requeueMissing"]) if (input[k] !== undefined) next[k] = Boolean(input[k]);
@@ -179,8 +185,22 @@ export class BackupService {
         this.log.info("snapshot_channel_configured", { channel: ch.title || ch.id });
       } else Object.assign(next, { snapshotChannel: "", snapshotChannelId: "", snapshotChannelTitle: "" });
     }
+    if (next.snapshotChannel) await this.transport.source?.setSnapshotChannel?.(next.snapshotChannel);
     this.cfg = next; this.db.kvSet("config", next); this.worker.clearBlocked();
     await Promise.resolve(this.persistConfig(next)).catch((e) => this.log.warn("config_persist_failed", { error: e.message }));
+    // On first configuration or a destination change, export both existing indexes immediately.
+    // Main-index export serializes current records; it never invokes indexAll() or scans Telegram.
+    if (snapshotChanged && next.snapshotChannelId) {
+      const source = this.transport.source;
+      if (source?.indexing) {
+        this.log.warn("main_index_snapshot_deferred", { message: "Current index scan is active; its normal checkpoint will export to the newly configured destination." });
+      } else if (source?.records?.size) {
+        source.saveCache();
+        await source.uploadSnapshot();
+        this.log.info("main_index_snapshot_exported", { records: source.records.size, channel: next.snapshotChannelTitle || next.snapshotChannelId });
+      }
+      await createSnapshot({ db: this.db, transport: this.transport, log: this.log, channelId: next.snapshotChannelId, dir: this.dir, retain: next.snapshotRetention, now: () => this.now() });
+    }
     return this.publicConfig();
   }
   publicConfig() { const { archiveChannel, archiveChannelId, archiveChannelTitle, snapshotChannel, snapshotChannelId, snapshotChannelTitle, timezone, windowStart, windowEnd, paused, requeueMissing, batchSize, snapshotRetention, auditHours, memoryLimitMB } = this.cfg; return { archiveChannel, archiveChannelId, archiveChannelTitle, snapshotChannel, snapshotChannelId, snapshotChannelTitle, timezone, windowStart, windowEnd, paused, requeueMissing, batchSize, snapshotRetention, auditHours, memoryLimitMB }; }
@@ -189,7 +209,22 @@ export class BackupService {
   startComparison() { this._need(); if (scanState(this.db).status !== "complete") throw httpError(409, "Finish the archive scan first."); this._want("compare", true); return { started: true }; }
   async setPaused(paused) { this.cfg = { ...this.cfg, paused: Boolean(paused) }; this.db.kvSet("config", this.cfg); this.log.info(paused ? "backups_paused" : "backups_resumed", {}); if (!paused) this.worker.clearBlocked(); return { paused: this.cfg.paused }; }
   retryFailed() { const n = this.db.retryFailed(); this.log.info("failed_jobs_retried", { count: n }); return { retried: n }; }
-  async snapshotNow() { if (!this.cfg.snapshotChannelId) throw httpError(400, "Configure the snapshot channel first."); if (this.task) throw httpError(409, `Busy: ${this.taskName}`); return this._run("snapshot", () => createSnapshot({ db: this.db, transport: this.transport, log: this.log, channelId: this.cfg.snapshotChannelId, dir: this.dir, retain: this.cfg.snapshotRetention, now: () => this.now() })); }
+  async snapshotNow() {
+    if (!this.cfg.snapshotChannelId) throw httpError(400, "Configure the snapshot channel first.");
+    if (this.task) throw httpError(409, `Busy: ${this.taskName}`);
+    if (this.transport.source?.indexing) throw httpError(409, "The main index is currently scanning. Try again when indexing finishes.");
+    return this._run("snapshot", async () => {
+      const source = this.transport.source;
+      let mainIndex = null;
+      if (source?.ready && source.records?.size) {
+        source.saveCache();
+        await source.uploadSnapshot(); // exports current records only; does not call indexAll()
+        mainIndex = { exported: true, records: source.records.size };
+      } else mainIndex = { exported: false, reason: "main index is not ready or empty" };
+      const backupIndex = await createSnapshot({ db: this.db, transport: this.transport, log: this.log, channelId: this.cfg.snapshotChannelId, dir: this.dir, retain: this.cfg.snapshotRetention, now: () => this.now() });
+      return { ok: true, mainIndex, backupIndex };
+    });
+  }
   async restore({ confirm } = {}) {
     if (confirm !== "RESTORE") throw httpError(409, 'Restoring replaces the backup index with a snapshot. Send confirm: "RESTORE".', "confirm_required");
     if (!this.cfg.snapshotChannelId) throw httpError(400, "Configure the snapshot channel first.");
