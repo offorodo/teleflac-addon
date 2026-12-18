@@ -165,3 +165,14 @@ test("CACHE_MANAGER=off keeps search and playback working with no cached records
     });
   } finally { if (prev === undefined) delete process.env.CACHE_MANAGER; else process.env.CACHE_MANAGER = prev; }
 });
+
+test("Overview tab carries the cache summary card and the cache tab leads with the plain-language status", () => withApp(makeSource(12), {}, async (base) => {
+  const html = await (await fetch(`${base}/${secret}/manage`)).text();
+  const overview = html.slice(html.indexOf('<section id="overview"'), html.indexOf('<section id="sources"'));
+  assert.ok(overview.includes('id="cacheOverview"'), "Overview shows the cache summary");
+  assert.ok(overview.includes('id="backupOverview"'), "the backup summary is still there");
+  assert.ok(!html.includes("CACHE_OVERVIEW_SLOT"));
+  const tab = html.slice(html.indexOf('<section id="cachemgr"'));
+  assert.ok(tab.indexOf('id="cmHeadline"') < tab.indexOf('id="cmSave"') && tab.indexOf('id="cmSave"') < tab.indexOf('id="cmEvents"'), "status first, controls next, details last");
+  for (const id of ["cmSave", "cmClear", "cmEnabled", "cmMax"]) assert.ok(html.includes('id="' + id + '"'));
+}));

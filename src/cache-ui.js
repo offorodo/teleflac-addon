@@ -15,53 +15,84 @@ const css = `
 .cm-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 14px}
 .cm-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .cm-ev td{font-size:12px}.cm-ev td:first-child{white-space:nowrap;color:#6e6e73}
-@media(max-width:700px){.cm-form,.cm-two{grid-template-columns:repeat(1,minmax(0,1fr))}}
+.cm-key{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+@media(max-width:700px){.cm-key{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+.cm-head{font-size:18px;font-weight:700;line-height:1.35;margin:2px 0 4px}
+.cm-det{margin-top:14px;border:1px solid #e8e8ed;border-radius:14px;padding:4px 14px;background:#fff}
+.cm-det>summary{cursor:pointer;font-weight:700;padding:10px 0;list-style:none}
+.cm-det>summary::-webkit-details-marker{display:none}
+.cm-det>summary:after{content:"Show";float:right;font-weight:600;font-size:12px;color:#6e6e73}
+.cm-det[open]>summary:after{content:"Hide"}
+.cm-tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.cm-tier{border-radius:12px;padding:10px 12px;background:#f7f7f9}
+.cm-tier b{display:block;font-size:20px}.cm-tier span{font-size:12px;color:#6e6e73}
+@media(max-width:700px){.cm-tiers{grid-template-columns:repeat(1,minmax(0,1fr))}.cm-form,.cm-two{grid-template-columns:repeat(1,minmax(0,1fr))}}
 `;
 
 const sectionHtml = `
 <section id="cachemgr" class="view"><div class="sectionhead"><div><strong>Cache manager</strong><p class="sub" id="cmLabel">Loading…</p></div><button id="cmRefresh" class="quiet">&#8635; Refresh</button></div>
-<div class="note">The complete catalogue lives in the persistent index (Cold). Hot and Warm are small, temporary copies of the records people actually use. Clearing or evicting them never removes a song from the index.</div>
 
-<div class="cm-h"><strong>Catalogue</strong><span class="cm-tag cm-measured">measured</span><span class="sub" id="cmCatSrc"></span></div>
-<div id="cmCat" class="tmp-grid"></div>
+<div class="card panel section">
+<div id="cmHeadline" class="cm-head">Loading…</div>
+<div class="sub"><span id="cmState" class="cm-badge">&#8212;</span> <span id="cmStateNote"></span></div>
+<div id="cmKey" class="tmp-grid cm-key" style="margin-top:12px"></div>
+<div class="cm-tiers">
+<div class="cm-tier"><b id="cmTHot">&#8212;</b><strong>Hot</strong><br><span>Songs you play again and again. Kept in memory for the fastest answers.</span></div>
+<div class="cm-tier"><b id="cmTWarm">&#8212;</b><strong>Warm</strong><br><span>Songs searched or played recently. Kept in memory for a while.</span></div>
+<div class="cm-tier"><b id="cmTCold">&#8212;</b><strong>Cold</strong><br><span>Everything else. Always safe in the saved index and found on demand.</span></div>
+</div>
 <div class="cm-stack" id="cmStack"></div><div class="sub" id="cmStackLabel"></div>
-
-<div class="cm-h"><strong>Cache performance</strong><span class="cm-tag cm-measured">measured</span></div>
-<div id="cmPerf" class="tmp-grid"></div>
-<div class="card section"><div class="tmp-scroll"><table class="tmp-table"><thead><tr><th>Search answered by</th><th>Searches</th><th>Average</th><th>Median</th><th>95th percentile</th><th>Slowest</th></tr></thead><tbody id="cmLat"></tbody></table></div></div>
-<div class="cm-two" style="margin-top:14px">
-<div class="card"><strong>Most searched artists</strong><div class="tmp-scroll"><table class="tmp-table"><thead><tr><th>Artist</th><th>Demand</th><th>Songs</th></tr></thead><tbody id="cmArtists"></tbody></table></div></div>
-<div class="card"><strong>Most successfully streamed</strong><div class="tmp-scroll"><table class="tmp-table"><thead><tr><th>Song</th><th>Streams</th><th>Tier</th></tr></thead><tbody id="cmSongs"></tbody></table></div></div>
+<div class="sub">Clearing or evicting Hot and Warm never removes a song from your library.</div>
 </div>
 
-<div class="cm-h"><strong>Memory</strong><span id="cmState" class="cm-badge">&#8212;</span><span class="sub" id="cmStateNote"></span></div>
-<div class="sub">Render&#39;s memory limit covers the whole container (Node, SQLite, the Telegram client and stream buffers), not only the JavaScript heap.</div>
-<div class="cm-h"><strong>Process and container</strong><span class="cm-tag cm-measured">measured</span></div>
-<div id="cmMemM" class="tmp-grid"></div>
-<div class="cm-h"><strong>Cache memory</strong><span class="cm-tag cm-estimated">estimated</span><span class="sub">from a per-record cost model, not a heap snapshot</span></div>
-<div id="cmMemE" class="tmp-grid"></div>
-
-<div class="cm-h"><strong>Controls</strong></div>
+<div class="cm-h"><strong>Quick settings</strong></div>
 <div class="card formcard">
 <div class="cm-form">
 <div><label class="label" for="cmEnabled">Automatic cache management</label><select id="cmEnabled" class="input"><option value="true">On</option><option value="false">Off (every search goes to the index)</option></select></div>
-<div><label class="label" for="cmSafety">Memory safety limit (% of RAM kept free)</label><input id="cmSafety" class="input" type="number" min="5" max="50" step="1"></div>
+<div><label class="label" for="cmSafety">Memory kept free (% of RAM)</label><input id="cmSafety" class="input" type="number" min="5" max="50" step="1"></div>
 <div><label class="label" for="cmMax">Largest cache size (MB)</label><input id="cmMax" class="input" type="number" min="1" max="512" step="1"></div>
+</div>
+<details class="cm-det"><summary>Advanced settings</summary>
+<div class="cm-form" style="padding-bottom:10px">
 <div><label class="label" for="cmHotOk">Hot: successful-stream score needed</label><input id="cmHotOk" class="input" type="number" min="1" step="1"></div>
 <div><label class="label" for="cmHotScore">Hot: overall score needed</label><input id="cmHotScore" class="input" type="number" min="1" step="1"></div>
 <div><label class="label" for="cmDemote">Hot: keep until score falls below (share)</label><input id="cmDemote" class="input" type="number" min="0.1" max="1" step="0.05"></div>
 <div><label class="label" for="cmPromote">Songs promoted to Warm per search</label><input id="cmPromote" class="input" type="number" min="1" max="10" step="1"></div>
 <div><label class="label" for="cmHalf">Popularity half-life (hours)</label><input id="cmHalf" class="input" type="number" min="1" step="1"></div>
 <div><label class="label" for="cmRetain">Keep usage statistics (days)</label><input id="cmRetain" class="input" type="number" min="1" max="365" step="1"></div>
-</div>
+</div></details>
 <div class="toolbar" style="margin-top:14px"><button id="cmSave" class="primary">Save settings</button><button id="cmClear" class="quiet">Clear Hot and Warm memory</button><button id="cmClearStats" class="quiet">Reset usage statistics</button></div>
 <div id="cmStatus" class="status"></div>
-<div class="sub">Clearing only empties temporary memory. The song index is not reachable from these buttons.</div>
+<div class="sub">The song index cannot be changed or deleted from this page.</div>
 </div>
 
-<div class="cm-h"><strong>Cache events</strong><select id="cmType" class="input" style="width:auto"><option value="">All events</option><option value="hot_hit">Hot hits</option><option value="warm_hit">Warm hits</option><option value="cold_lookup">Cold lookups</option><option value="promotion">Promotions</option><option value="demotion">Demotions</option><option value="eviction">Evictions</option><option value="memory_pressure">Memory pressure</option><option value="cache_warmed">Cache warming</option><option value="search_failed">Failed searches</option><option value="cache_invalidated">Invalidations</option></select></div>
-<div class="card section"><div class="tmp-scroll"><table class="tmp-table cm-ev"><thead><tr><th>Time</th><th>Event</th><th>Details</th></tr></thead><tbody id="cmEvents"></tbody></table></div></div>
+<div class="cm-two" style="margin-top:14px">
+<div class="card"><strong>Most played songs</strong><div class="tmp-scroll"><table class="tmp-table"><thead><tr><th>Song</th><th>Plays</th><th>Tier</th></tr></thead><tbody id="cmSongs"></tbody></table></div></div>
+<div class="card"><strong>Most searched artists</strong><div class="tmp-scroll"><table class="tmp-table"><thead><tr><th>Artist</th><th>Demand</th><th>Songs</th></tr></thead><tbody id="cmArtists"></tbody></table></div></div>
+</div>
+
+<details class="cm-det"><summary>Speed and activity details <span class="cm-tag cm-measured">measured</span></summary>
+<div id="cmCat" class="tmp-grid"></div>
+<div id="cmPerf" class="tmp-grid" style="margin-top:10px"></div>
+<div class="tmp-scroll" style="margin-top:10px"><table class="tmp-table"><thead><tr><th>Search answered by</th><th>Searches</th><th>Average</th><th>Median</th><th>95th percentile</th><th>Slowest</th></tr></thead><tbody id="cmLat"></tbody></table></div>
+<div class="sub" id="cmCatSrc" style="padding-bottom:10px"></div>
+</details>
+
+<details class="cm-det"><summary>Memory details</summary>
+<div class="sub">Render&#39;s memory limit covers the whole container (Node, SQLite, the Telegram client and stream buffers), not only the JavaScript heap.</div>
+<div class="cm-h"><strong>Process and container</strong><span class="cm-tag cm-measured">measured</span></div>
+<div id="cmMemM" class="tmp-grid"></div>
+<div class="cm-h"><strong>Cache memory</strong><span class="cm-tag cm-estimated">estimated</span><span class="sub">from a per-record cost model, not a heap snapshot</span></div>
+<div id="cmMemE" class="tmp-grid" style="padding-bottom:10px"></div>
+</details>
+
+<details class="cm-det"><summary>Cache events and evictions</summary>
+<div style="padding-bottom:6px"><select id="cmType" class="input" style="width:auto"><option value="">All events</option><option value="hot_hit">Hot hits</option><option value="warm_hit">Warm hits</option><option value="cold_lookup">Cold lookups</option><option value="promotion">Promotions</option><option value="demotion">Demotions</option><option value="eviction">Evictions</option><option value="memory_pressure">Memory pressure</option><option value="cache_warmed">Cache warming</option><option value="search_failed">Failed searches</option><option value="cache_invalidated">Invalidations</option></select></div>
+<div class="tmp-scroll" style="max-height:360px;overflow:auto"><table class="tmp-table cm-ev"><thead><tr><th>Time</th><th>Event</th><th>Details</th></tr></thead><tbody id="cmEvents"></tbody></table></div>
+</details>
 </section>`;
+
+const overviewHtml = "<div class=\"card panel\" id=\"cacheOverview\" aria-label=\"Cache manager overview\"><div class=\"sectionhead\"><div><strong>Cache manager</strong><p class=\"sub\" id=\"coHeadline\">Loading&hellip;</p></div><button class=\"quiet\" data-goto=\"cachemgr\">Open tab &rarr;</button></div><div class=\"mini\"><div><span>Songs indexed</span><strong id=\"coTotal\">&mdash;</strong></div><div><span>Kept in memory</span><strong id=\"coCached\">&mdash;</strong></div><div><span>Answered instantly</span><strong id=\"coRate\">&mdash;</strong></div><div><span>Memory</span><strong id=\"coState\">&mdash;</strong></div></div></div>";
 
 const js = `
 (function(){
@@ -76,9 +107,31 @@ function fill(id,items){var g=$(id);g.textContent="";items.forEach(function(s){g
 function row(cells){return el("tr",null,cells.map(function(c){return el("td",{text:c==null?"—":String(c)})}))}
 function empty(tb,cols,text){tb.textContent="";var td=el("td",{colspan:String(cols),class:"sub",text:text});tb.appendChild(el("tr",null,[td]))}
 
+function typical(p){var l=p.latencyMs;var h=(l.hot.count+l.warm.count),c=l.cold.count;var pick=h>=c&&h>0?(l.warm.count>l.hot.count?l.warm:l.hot):l.cold;return pick.p50Ms}
+function headline(c){
+  var m=c.memory,p=c.performance;
+  if(!c.enabled)return "The cache is off. Every search reads the saved index directly.";
+  if(m.state==="critical")return "Memory is very tight. The cache has shrunk to protect streaming.";
+  if(m.state==="pressure")return "Memory is getting full. The cache is dropping rarely used songs.";
+  if(m.state==="elevated")return "Memory is fairly full. The cache has stopped growing.";
+  if(p.searches<5)return "Waiting for activity. The cache learns from the songs people search and play.";
+  return "Working well. "+(p.hitRate==null?"":p.hitRate+"% of searches are answered instantly from memory.");
+}
+function overview(c,head){
+  var o=document.getElementById("cacheOverview");if(!o)return;
+  var cat=c.catalogue,p=c.performance,m=c.memory;
+  $("#coHeadline").textContent=head;$("#coTotal").textContent=num(cat.totalIndexedFiles);
+  $("#coCached").textContent=num(cat.cached)+" ("+cat.cachedPercent+"%)";
+  $("#coRate").textContent=p.hitRate==null?"—":p.hitRate+"%";
+  $("#coState").textContent=({normal:"Healthy",elevated:"Fairly full",pressure:"Tight",critical:"Very tight",unmonitored:"Not measured"})[m.state]||m.state;
+}
 function render(c){
   var cat=c.catalogue,p=c.performance,m=c.memory;
   $("#cmLabel").textContent=(c.enabled?"Automatic cache management is on":"Automatic cache management is off")+" · index store: "+c.store+(c.indexFeatures&&c.indexFeatures.fts?" with full-text index":" (no full-text index)");
+  var head=headline(c);$("#cmHeadline").textContent=head;
+  fill("#cmKey",[["Songs indexed",num(cat.totalIndexedFiles),"whole library"],["Kept in memory",num(cat.cached),cat.cachedPercent+"% of library"],["Answered instantly",p.hitRate==null?"—":p.hitRate+"%","of searches"],["Typical search",ms(typical(p)),"median"]]);
+  $("#cmTHot").textContent=num(cat.hot);$("#cmTWarm").textContent=num(cat.warm);$("#cmTCold").textContent=num(cat.cold);
+  overview(c,head);
   $("#cmCatSrc").textContent="total read from the "+cat.source;
   fill("#cmCat",[["Indexed audio files",num(cat.totalIndexedFiles),"all tiers"],["Distinct songs",num(cat.distinctSongs)],["Audio variants",num(cat.audioVariants)],["In Hot",num(cat.hot)],["In Warm",num(cat.warm)],["In Cold only",num(cat.cold)],["Cached in RAM",num(cat.cached)],["Share cached",cat.cachedPercent+"%"]]);
   var t=Math.max(1,cat.totalIndexedFiles),st=$("#cmStack");st.textContent="";
@@ -120,8 +173,9 @@ $("#cmSave").onclick=async function(){
 $("#cmClear").onclick=async function(){try{var r=await jpost("cache/clear",{scope:"cache"});say("Cleared "+r.removed+" cached records. The song index was not changed.");await loadCache()}catch(e){say(e.message)}};
 $("#cmClearStats").onclick=async function(){if(!window.confirm("Forget which songs were popular? Hot and Warm memory will be rebuilt from new activity. The song index is not affected."))return;try{await jpost("cache/clear",{scope:"stats",confirm:true});say("Usage statistics reset. The song index was not changed.");await loadCache()}catch(e){say(e.message)}};
 document.querySelector(".tabs").addEventListener("click",function(e){var b=e.target.closest("button[data-tab]");if(b&&b.dataset.tab==="cachemgr")loadCache()});
-setInterval(function(){if(document.hidden)return;var v=document.getElementById("cachemgr");if(v&&v.classList.contains("active"))loadCache()},10000);
+setInterval(function(){if(document.hidden)return;var v=document.getElementById("cachemgr"),o=document.getElementById("overview");if((v&&v.classList.contains("active"))||(o&&o.classList.contains("active")))loadCache()},10000);
+loadCache();
 })();
 `;
 
-export const CACHE_UI = { css, sectionHtml, js, tabButton: '<button class="tab" data-tab="cachemgr">Cache manager</button>' };
+export const CACHE_UI = { css, sectionHtml, overviewHtml, js, tabButton: '<button class="tab" data-tab="cachemgr">Cache manager</button>' };
