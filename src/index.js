@@ -66,7 +66,7 @@ app.locals.capacity.sample({ force: true }).catch(() => {}); // baseline memory 
 // Redeploys send SIGTERM: write pending temporary addon usage to Saved Messages before exiting.
 for (const sig of ["SIGTERM", "SIGINT"]) {
   process.once(sig, async () => {
-    try { await Promise.race([app.locals.flushTempAddons(), new Promise((r) => setTimeout(r, 8000))]); } catch {}
+    try { await Promise.race([Promise.allSettled([app.locals.flushTempAddons(), app.locals.flushCache?.()]), new Promise((r) => setTimeout(r, 8000))]); } catch {}
     process.exit(0);
   });
 }
