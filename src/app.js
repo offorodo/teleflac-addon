@@ -7,6 +7,7 @@ import crypto from "node:crypto";
 import { TempAddonStore, TempAddonError } from "./temp-addons.js";
 import { CapacityEstimator } from "./capacity.js";
 import { TEMP_UI } from "./temp-ui.js";
+import { CACHE_UI } from "./cache-ui.js";
 import { BACKUP_UI } from "./backup/ui.js";
 import { mountBackupRoutes } from "./backup/routes.js";
 
@@ -37,6 +38,7 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
     const p = source.peerRef?.(rec);
     if (!p) return null;
     const token = sealToken(delivery.key, { p, m: Number(rec.msgId), z: Number(rec.size), c: rec.mime || "", t: rec.title || rec.fileName || "Unknown track", a: rec.artist || "" }, ttl);
+    source.cache?.grant?.(rec); // remembered only to attribute Deplexo's own finished-stream report; no change to the link or protocol
     return `${delivery.url}/a/${token}`;
   };
   const app = express();
@@ -153,6 +155,7 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
       return { configured: true, available: false, error: error.name === "TimeoutError" ? "Delivery metrics timed out" : error.message };
     }
   };
+  source.cache?.attachDelivery?.(async () => { const v = await readDeliveryStats(); return v.available ? v : null; });
   // Provider-reported usage. Local audio counters are never an input to any of these (see src/telemetry.js).
   const providerFetch = (...args) => (telemetryOptions.fetchImpl || globalThis.fetch)(...args);
   const allowanceGb = Number(process.env.RENDER_BANDWIDTH_ALLOWANCE_GB);
@@ -207,7 +210,7 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
     if (Date.now() - deliveryCache.checkedAt > 1000 && !deliveryInflight) {
       deliveryInflight = readDeliveryStats().then((value) => {
         deliveryCache.checkedAt = Date.now();
-        if (value.available) { deliveryCache.value = value; deliveryCache.goodAt = Date.now(); }
+        if (value.available) { deliveryCache.value = value; deliveryCache.goodAt = Date.now(); try { source.cache?.ingestDelivery?.(value); } catch {} }
       }).finally(() => { deliveryInflight = null; });
     }
     if (deliveryInflight) await Promise.race([deliveryInflight, new Promise((resolve) => setTimeout(resolve, deliveryCache.value ? 150 : 800))]);
@@ -229,6 +232,7 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
     envLimitBytes: Number(process.env.RENDER_MEMORY_LIMIT_MB) > 0 ? Number(process.env.RENDER_MEMORY_LIMIT_MB) * 1024 * 1024 : null,
     safetyPercent: Number(process.env.INDEX_SAFETY_PERCENT) >= 5 ? Number(process.env.INDEX_SAFETY_PERCENT) : 15,
   });
+  source.cache?.bind?.({ safetyPercent: () => capacity.safetyPercent });
   let tempInitTimer = null;
   // Called once Telegram is connected. Retries until the saved state can be read; until then temporary addons fail closed.
   app.locals.initTempAddons = async () => {
@@ -243,6 +247,7 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
     }
   };
   app.locals.flushTempAddons = () => tempStore.flush();
+  app.locals.flushCache = () => source.cache?.flush?.({ force: true }); // usage statistics only; never the index
   app.locals.tempAddons = tempStore;
   app.locals.capacity = capacity;
   if (!source.loadStateDoc) tempStore.init().catch(() => {}); // sources without Saved Messages (tests): in-memory only
@@ -322,9 +327,10 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
     });
     if (range) res.set("Content-Range", `bytes ${start}-${end}/${rec.size}`);
     if (req.method === "HEAD") return res.end();
-    let closed = false, delivered = 0, limited = false;
+    let closed = false, delivered = 0, limited = false, errored = false;
     const cut = () => { closed = true; res.destroy(); };
     const release = tempStore.beginStream(a, cut);
+    const endStream = source.cache?.beginStream?.(rec.id) || (() => {});
     res.on("close", () => { if (!res.writableFinished) closed = true; });
     try {
       for await (const chunk of source.stream(rec.id, start, end)) {
@@ -339,9 +345,10 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
       }
     } catch (e) {
       log("playback_error", { error: e.message, reason: "temporary stream" }, true);
-      closed = true;
+      closed = true; errored = true;
     }
     release();
+    endStream({ bytesSent: delivered, expectedBytes: rec.size, completed: !closed && !limited && delivered >= rec.size, failed: errored });
     tempStore.endStream(a, !closed && !limited && delivered >= end - start + 1);
     if (!res.destroyed) res.end();
   };
@@ -494,7 +501,9 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
     let closed = false;
     let bytesSent = 0;
     let lastProgress = 0;
+    let streamFailed = false;
     const expectedBytes = end - start + 1;
+    const endStream = source.cache?.beginStream?.(rec.id) || (() => {}); // pinned in the cache until this stream ends
     res.on("close", () => { if (!res.writableFinished) closed = true; });
     try {
       for await (const chunk of source.stream(rec.id, start, end)) {
@@ -524,9 +533,12 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
       }
     } catch (e) {
       log("playback_error", { title: rec.title, artist: rec.artist, bytesSent, error: e.message }, true);
-      if (!res.headersSent) return res.status(502).end();
+      streamFailed = true;
+      if (!res.headersSent) { endStream({ bytesSent, expectedBytes: rec.size, failed: true }); return res.status(502).end(); }
     }
     const interrupted = closed || bytesSent < expectedBytes;
+    // Success is judged against the whole file: a short seek range is not a listen.
+    endStream({ bytesSent, expectedBytes: rec.size, completed: !interrupted && bytesSent >= rec.size, failed: streamFailed });
     if (interrupted) traffic.interruptedStreams++;
     else { traffic.completedStreams++; traffic.uniqueTrackIds.add(rec.id); }
     log(interrupted ? "playback_interrupted" : "playback_completed", { title: rec.title, artist: rec.artist, bytesSent, expectedBytes });
@@ -559,7 +571,13 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
     log("search_started", { query: q });
     traffic.searchRequests++;
     try {
-      const rows = await source.search(q);
+      const paged = req.query.limit !== undefined || req.query.cursor !== undefined;
+      let rows, nextCursor = null;
+      if (paged && source.searchPage) {
+        const lim = Number(req.query.limit), cursor = String(req.query.cursor || "").slice(0, 400) || null;
+        ({ rows, nextCursor } = await source.searchPage(q, { limit: lim > 0 ? lim : undefined, cursor }));
+        if (!rows.length && !cursor) rows = await source.search(q); // same live-Telegram fallback as an unpaged search
+      } else rows = await source.search(q);
       log(rows.length ? "search_found" : "search_not_found", { query: q, count: rows.length, tracks: rows.map(r => ({ id: r.id, title: r.title, artist: r.artist, size: r.size })) });
       res.set("Cache-Control", "no-store").json({
         tracks: rows.map((r) => {
@@ -573,6 +591,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
             audioQuality: f.lossless ? "LOSSLESS" : "HIGH",
           };
         }),
+        ...(paged ? { nextCursor } : {}),
       });
     } catch (e) {
       log("search_error", { query: q, error: e.message }, true);
@@ -656,6 +675,24 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
     const channels = source.listChannels?.() || [];
     const byPeer = new Map(channels.map(channel => [String(channel.peerId), channel]));
     const q = String(req.query.q || "").trim().toLowerCase();
+    if (typeof source.records?.listPage === "function") {
+      // SQLite-backed index: filter, sort and page inside the database. Only this page's records are ever read into JavaScript.
+      const num = (v) => Math.max(0, Number(v) || 0);
+      const { rows, total } = source.records.listPage({
+        q, format: String(req.query.format || "all").toLowerCase(), peer: String(req.query.source || ""),
+        minSize: num(req.query.minSize), maxSize: num(req.query.maxSize), minDuration: num(req.query.minDuration), maxDuration: num(req.query.maxDuration),
+        peersMatchingQuery: q ? channels.filter((c) => String(c.title || c.ref || c.peerId).toLowerCase().includes(q)).map((c) => String(c.peerId)) : [],
+        sort: String(req.query.sort || "title").toLowerCase(), limit, offset: (page - 1) * limit,
+      });
+      return {
+        total, channels,
+        rows: rows.map((rec) => {
+          const peerId = String(rec.peerId), ch = byPeer.get(peerId);
+          return { id: String(rec.id), title: rec.title || "Untitled", artist: rec.artist || "", album: rec.album || "", fileName: rec.fileName || "", format: managerFormat(rec),
+            size: Number(rec.size) || 0, duration: Number(rec.duration) || 0, source: ch?.title || ch?.ref || peerId, peerId, msgId: rec.msgId || 0, date: Number(rec.date) || 0 };
+        }),
+      };
+    }
     const format = String(req.query.format || "all").toLowerCase();
     const peer = String(req.query.source || "");
     const minSize = Math.max(0, Number(req.query.minSize) || 0);
@@ -915,6 +952,11 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
       }
     });
     app.get("/:secret/admin/duplicates", guard, (_req, res) => {
+      if (typeof source.records?.duplicateGroups === "function") {
+        const out = source.records.duplicateGroups(500);
+        const shape = (r) => ({ id: r.id, title: r.title || "", artist: r.artist || "", fileName: r.fileName || "", size: Number(r.size) || 0, duration: Number(r.duration) || 0, peerId: String(r.peerId), msgId: r.msgId });
+        return res.set("Cache-Control", "no-store").json({ groups: out.groups.map((g) => ({ confidence: "metadata + duration + exact size", songs: g.map(shape) })), totalGroups: out.totalGroups, totalEntries: out.totalEntries, note: "Candidates only. No entries are removed automatically." });
+      }
       const groups = new Map();
       for (const r of source.records?.values?.() || []) {
         const title = String(r.title||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
@@ -979,6 +1021,32 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
       if (tempStore.ready) tempStore.setSetting("safetyPercent", capacity.safetyPercent);
       res.json(await capacity.estimate({ providerLimitBytes: providerMemoryLimit() }));
     }));
+    // ---- intelligent cache manager (Hot / Warm over the persistent index) ----
+    // Nothing here can reach the index itself: the controls only change cache behaviour or clear temporary memory.
+    app.get("/:secret/admin/cache", guard, async (_req, res) => {
+      res.set("Cache-Control", "no-store");
+      if (!source.cache) return res.json({ available: false });
+      try { res.json({ available: true, ...(await source.cache.snapshot()), safetyPercent: capacity.safetyPercent }); }
+      catch (e) { res.status(500).json({ available: false, error: e.message }); }
+    });
+    app.get("/:secret/admin/cache/events", guard, (req, res) => {
+      const limit = Math.max(1, Math.min(500, Number.parseInt(req.query.limit, 10) || 100));
+      res.set("Cache-Control", "no-store").json({ events: source.cache?.events.list({ limit, type: String(req.query.type || "") }) || [], summary: source.cache?.events.summary() || {} });
+    });
+    app.post("/:secret/admin/cache/settings", guard, (req, res) => {
+      if (!source.cache) return res.status(404).json({ error: "The cache manager is not available." });
+      try {
+        const b = req.body || {};
+        if (b.safetyPercent !== undefined) { capacity.setSafetyPercent(b.safetyPercent); if (tempStore.ready) tempStore.setSetting("safetyPercent", capacity.safetyPercent); }
+        res.set("Cache-Control", "no-store").json({ ok: true, settings: source.cache.updateSettings(b), safetyPercent: capacity.safetyPercent });
+      } catch (e) { res.status(400).json({ error: e.message }); }
+    });
+    app.post("/:secret/admin/cache/clear", guard, (req, res) => {
+      if (!source.cache) return res.status(404).json({ error: "The cache manager is not available." });
+      const scope = req.body?.scope === "stats" ? "stats" : "cache";
+      if (scope === "stats" && req.body?.confirm !== true) return res.status(400).json({ error: "Clearing usage statistics needs confirm: true. The song index is not affected either way." });
+      res.set("Cache-Control", "no-store").json({ ok: true, ...source.cache.clearTemporary(scope) });
+    });
     // ---- temporary addons ----
     app.get("/:secret/admin/temporary", guard, tempAdmin(async (_req, res) => res.json({ ready: tempStore.ready, loadError: tempStore.loadError ? "Saved state could not be read yet" : null, mode: tempMode, summary: tempStore.summary(), addons: tempStore.list() })));
     app.post("/:secret/admin/temporary", guard, tempAdmin(async (req, res) => {
@@ -1395,6 +1463,11 @@ const MANAGE_HTML = (() => {
   html = swap(html, "BACKUP_OVERVIEW_SLOT", () => BACKUP_UI.overviewHtml);
   html = swap(html, '<section id="settings" class="view">', (a) => TEMP_UI.sectionHtml + BACKUP_UI.sectionHtml + a);
   html = swap(html, "</script></body></html>", (a) => TEMP_UI.js + BACKUP_UI.js + a);
+  // The Cache manager tab sits after Temporary addons; its script runs after the temporary-addons and backup scripts.
+  html = swap(html, "</style></head><body><main class=\"wrap\">", (a) => CACHE_UI.css + a);
+  html = swap(html, TEMP_UI.tabButton, (a) => a + CACHE_UI.tabButton);
+  html = swap(html, '<section id="settings" class="view">', (a) => CACHE_UI.sectionHtml + a);
+  html = swap(html, "</script></body></html>", (a) => CACHE_UI.js + a);
   return html;
 })();
 

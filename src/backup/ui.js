@@ -104,4 +104,4 @@ setInterval(function(){load()},10000);
 })();
 `;
 
-export const BACKUP_UI = { tabButton, sectionHtml, js };
+export const BACKUP_UI = { tabButton, sectionHtml, overviewHtml, js };

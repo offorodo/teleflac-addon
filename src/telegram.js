@@ -10,6 +10,7 @@ import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
 import { tokens, normalize, parseFileName, formatBytes } from "./util.js";
 import { createIndexStore } from "./record-store.js";
+import { CacheManager, cacheConfigFromEnv } from "./cache/index.js";
 import { CustomFile } from "telegram/client/uploads.js";
 
 const LIVE_CACHE_MAX = 200; // distinct live-search queries remembered
@@ -283,6 +284,12 @@ export class TelegramSource {
     this.indexStore = store.kind;
     this.records = store.records;
     this.songs = store.songs;
+    // Hot/Warm metadata caches over the index (the index stays the source of truth). Timers start in start(), not here.
+    const envLimit = Number(process.env.RENDER_MEMORY_LIMIT_MB) > 0 ? Number(process.env.RENDER_MEMORY_LIMIT_MB) * 1024 * 1024 : null;
+    this.cache = new CacheManager(this.records, this.songs, {
+      dataDir: this.cfg.dataDir, config: cacheConfigFromEnv(), limitFallback: () => envLimit,
+      stateDocs: { save: (tag, text) => this.saveStateDoc(tag, text), load: (tag) => this.loadStateDoc(tag) },
+    });
     this._bytes = 0; // combined size of all indexed songs
     this._changed = new Set();
     this._overflow = false;
@@ -324,9 +331,10 @@ export class TelegramSource {
     const copies = this.copiesOf(rec).filter((c) => c.id !== rec.id);
     if (copies.some((c) => !isBetter(rec, c))) return false;
     for (const c of copies) this.removeRecord(c.id);
-    if (old) this.removeRecord(old.id);
+    if (old) this.removeRecord(old.id, true);
     const key = songKey(rec);
     this.records.set(rec.id, rec);
+    this.cache.noteChange(rec.id, rec);
     this.songs.set(key, [...(this.songs.get(key) || []), rec.id]);
     this._bytes += rec.size || 0;
     this._bumpPeer(rec, 1);
@@ -350,10 +358,11 @@ export class TelegramSource {
     stats.songs += sign; stats.bytes += sign * (Number(rec.size) || 0);
     if (stats.songs > 0) this.peerStats.set(key, stats); else this.peerStats.delete(key);
   }
-  removeRecord(id) {
+  removeRecord(id, replacing = false) {
     const rec = this.records.get(id);
     if (!rec) return;
     this.records.delete(id);
+    if (!replacing) this.cache.noteChange(id, null); // a replaced record keeps its usage history; addRecord reports the new copy
     const key = songKey(rec);
     const rest = (this.songs.get(key) || []).filter((i) => i !== id);
     if (rest.length) this.songs.set(key, rest);
@@ -405,6 +414,8 @@ export class TelegramSource {
     logEvent("startup_checking_cache");
     await this.restoreSnapshot(); // pulls the saved index from Saved Messages if there is no local cache
     await this.loadCache();
+    try { await this.cache.warmUp(); } catch (e) { logEvent("cache_warm_failed", { error: e.message }, true); } // popular records only, never the catalogue
+    this.cache.start();
     this.ready = true;
     logEvent("startup_ready", { channels: this.peers.size, songs: this.records.size });
     this._resolveReady();
@@ -731,6 +742,7 @@ export class TelegramSource {
     } catch (e) {
       // Do not leave a partially restored index in memory if the cache is malformed.
       this.records.clear();
+      this.cache.reset();
       this.songs.clear();
       this.maxId.clear();
       this._bytes = 0;
@@ -1081,6 +1093,7 @@ export class TelegramSource {
             }
             if (this.addRecord(rec)) added++;
             if (checked % 100 === 0) {
+              await this.cache.backpressure(); // slows only this background scan while memory is unsafe; playback is untouched
               this.scanProgress = { active: true, channel: title, pass: initialMode === "popular" && previousMaxId === 0 ? 2 : 1, percent: 0, checked, total: 0, message: "Indexing eligible audio posts" };
               console.log(`[Scan Progress] ${title} · ${checked.toLocaleString()} audio posts checked · ${this.records.size.toLocaleString()} songs indexed`);
             }
@@ -1133,7 +1146,8 @@ export class TelegramSource {
     }
   }
 
-  searchLocal(q) {
+  /** The original full scan, kept as the fallback if the cache manager ever throws. */
+  searchLocalLegacy(q) {
     const qt = tokens(q);
     if (!qt.length) return [];
     const scored = [];
@@ -1149,9 +1163,20 @@ export class TelegramSource {
     return scored.sort((a, b) => b[0] - a[0]).slice(0, 25).map((x) => x[1]);
   }
 
+  /** Search the index through Hot -> Warm -> Cold. A cache problem never becomes a search failure. */
+  searchLocal(q) {
+    try { return this.cache.searchSync(q).rows; } catch (e) { logEvent("cache_search_fallback", { error: e.message }, true); return this.searchLocalLegacy(q); }
+  }
+
+  /** A bounded page of index results with a cursor for the next page (no OFFSET). */
+  async searchPage(q, { limit, cursor } = {}) {
+    try { const r = await this.cache.search(q, { limit, cursor }); return { rows: r.rows, nextCursor: r.nextCursor }; }
+    catch (e) { logEvent("cache_search_fallback", { error: e.message }, true); return { rows: this.searchLocalLegacy(q), nextCursor: null }; }
+  }
+
   async search(q) {
     logEvent("search_local_started", { query: q, songs: this.records.size });
-    let rows = this.searchLocal(q);
+    let rows = (await this.searchPage(q)).rows;
     if (rows.length) {
       logEvent("search_local_found", { query: q, count: rows.length });
       return rows;
@@ -1187,7 +1212,7 @@ export class TelegramSource {
 
   /** Known record, or rebuilt from the id after a restart (ids are `<peerId>_<msgId>`). */
   async get(id) {
-    const known = this.records.get(id);
+    const known = this.cache.lookup(id);
     if (known || !this.ready) return known || null;
     const m = /^(-?\d+)_(\d+)$/.exec(id);
     const entity = m && this.peers.get(m[1]);
@@ -1241,7 +1266,7 @@ export class TelegramSource {
 
   /** Inclusive byte range [start, end] of the original file, no transcoding. */
   async *stream(id, start, end) {
-    const rec = this.records.get(id);
+    const rec = this.cache.peek(id);
     if (!rec) return;
     const msg = await this.message(rec);
     const info = utils.getFileInfo(msg.media);
