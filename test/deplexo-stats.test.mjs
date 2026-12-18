@@ -35,14 +35,14 @@ test("dashboard stats carry Deplexo totals, unique songs and live streams", asyn
 });
 
 test("concurrent dashboards share one Deplexo request", async () => {
-  await sleep(1100);
+  await sleep(1700); // outlast both the delivery cache and the 1.5 s stats response cache
   const before = hits;
   await Promise.all([stats(), stats(), stats()]);
   assert.equal(hits - before, 1);
 });
 
 test("a slow Deplexo does not hold up the dashboard and the last numbers are kept with their age", async () => {
-  await sleep(1100);
+  await sleep(1700); // outlast both the delivery cache and the 1.5 s stats response cache
   slowMs = 4000;
   const t0 = Date.now();
   const j = await stats();

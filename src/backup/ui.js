@@ -287,7 +287,7 @@ $("#bkRestore").onclick=function(){if(!window.confirm("Restore the backup index 
 $("#bkReset").onclick=function(){if(!window.confirm("Reset the backup index and queue? Telegram messages and the main index are not touched, but you will need to scan the archive again."))return;act("reset",{confirm:"RESET"},"Backup index cleared.")};
 document.querySelector('.tab[data-tab="backup"]').addEventListener("click",load);
 load();
-setInterval(function(){if(!document.hidden)load()},10000);
+setInterval(function(){if(document.hidden)return;var a=document.querySelector(".view.active");if(a&&(a.id==="overview"||a.id==="backup"))load()},20000);
 })();
 `;
 

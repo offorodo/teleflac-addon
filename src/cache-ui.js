@@ -195,7 +195,7 @@ $("#cmSave").onclick=async function(){
 $("#cmClear").onclick=async function(){try{var r=await jpost("cache/clear",{scope:"cache"});say("Cleared "+r.removed+" cached records. The song index was not changed.");await loadCache()}catch(e){say(e.message)}};
 $("#cmClearStats").onclick=async function(){if(!window.confirm("Forget which songs were popular? Hot and Warm memory will be rebuilt from new activity. The song index is not affected."))return;try{await jpost("cache/clear",{scope:"stats",confirm:true});say("Usage statistics reset. The song index was not changed.");await loadCache()}catch(e){say(e.message)}};
 document.querySelector(".tabs").addEventListener("click",function(e){var b=e.target.closest("button[data-tab]");if(b&&b.dataset.tab==="cachemgr")loadCache()});
-setInterval(function(){if(document.hidden)return;var v=document.getElementById("cachemgr"),o=document.getElementById("overview");if((v&&v.classList.contains("active"))||(o&&o.classList.contains("active")))loadCache()},10000);
+setInterval(function(){if(document.hidden)return;var v=document.getElementById("cachemgr"),o=document.getElementById("overview");if((v&&v.classList.contains("active"))||(o&&o.classList.contains("active")))loadCache()},15000);
 loadCache();
 })();
 `;

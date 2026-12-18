@@ -255,9 +255,10 @@ $("#tmpCreate").onclick=async function(){
     TA.urls[r.addon.id]=r.manifestUrl;showResult(r,"Created");$("#tmpFormCard").hidden=true;$("#tmpName").value="";await loadTemp();
   }catch(e){st.textContent=e.message}finally{btn.disabled=false}
 };
-document.querySelector(".tabs").addEventListener("click",function(e){var b=e.target.closest("button[data-tab]");if(!b)return;if(b.dataset.tab==="overview"||b.dataset.tab==="temporary")loadTempOverview();if(b.dataset.tab==="temporary")loadTemp();if(b.dataset.tab==="sources")loadCapacity()});
-setInterval(function(){if(!document.hidden)loadTempOverview()},30000);
-setInterval(function(){if(document.hidden)return;var v=document.getElementById("temporary");if(v&&v.classList.contains("active"))loadTemp();var s=document.getElementById("sources");if(s&&s.classList.contains("active"))loadCapacity()},15000);
+document.querySelector(".tabs").addEventListener("click",function(e){var b=e.target.closest("button[data-tab]");if(!b)return;if(b.dataset.tab==="overview"||b.dataset.tab==="temporary")loadTempOverview();if(b.dataset.tab==="temporary")loadTemp();if(b.dataset.tab==="sources"){var d=document.getElementById("capDetails");if(d&&d.open)loadCapacity()}});
+document.getElementById("capDetails").addEventListener("toggle",function(e){if(e.target.open)loadCapacity()});
+setInterval(function(){if(document.hidden)return;var o=document.getElementById("overview");if(o&&o.classList.contains("active"))loadTempOverview()},30000);
+setInterval(function(){if(document.hidden)return;var v=document.getElementById("temporary");if(v&&v.classList.contains("active"))loadTemp();var s=document.getElementById("sources"),d=document.getElementById("capDetails");if(s&&s.classList.contains("active")&&d&&d.open)loadCapacity()},15000);
 })();
 `;
 
