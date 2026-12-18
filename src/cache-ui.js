@@ -3,50 +3,68 @@
 // only ever written with textContent, never innerHTML. Nothing on this tab can delete or edit the song index.
 
 const css = `
-.cm-badge{display:inline-block;border-radius:99px;padding:3px 10px;font-size:11px;font-weight:700;background:#f2f2f4;color:#6e6e73}
-.cm-normal{background:#e6f6ec;color:#1b7a43}.cm-elevated{background:#fff4e0;color:#a15c00}
-.cm-pressure{background:#ffe9d6;color:#b04a00}.cm-critical{background:#fff1f0;color:#c9342b}
-.cm-tag{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:middle}
-.cm-measured{background:#e8f1ff;color:#0a58c9}.cm-estimated{background:#f4ecff;color:#6b3fb5}
-.cm-h{margin:18px 0 6px;display:flex;align-items:center;flex-wrap:wrap;gap:6px}
-.cm-stack{display:flex;height:10px;border-radius:99px;overflow:hidden;background:#e8e8ed;margin:8px 0 4px}
+#cachemgr,#cacheOverview{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;color:#1d1d1f}
+.cm-badge{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:4px 12px;font-size:12px;font-weight:600;background:#f5f5f7;color:#6e6e73}
+.cm-badge:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.cm-normal{background:#eaf7ee;color:#248a3d}.cm-elevated{background:#fff6e5;color:#b25000}
+.cm-pressure{background:#fff0e0;color:#c93400}.cm-critical{background:#fff0ef;color:#d70015}
+.cm-tag{font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;border-radius:99px;padding:2px 8px;margin-left:6px;vertical-align:middle}
+.cm-measured{background:#eef4ff;color:#0066cc}.cm-estimated{background:#f5eeff;color:#8944ab}
+.cm-h{margin:44px 0 12px;display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.cm-h strong{font-size:21px;font-weight:600;letter-spacing:-.01em}
+.cm-hero{background:#fff;border-radius:28px;padding:44px 40px 32px;margin-top:8px}
+.cm-head{font-size:32px;font-weight:600;line-height:1.14;letter-spacing:-.022em;margin:0 0 14px;max-width:760px}
+.cm-strip{display:flex;flex-wrap:wrap;margin:34px 0 8px}
+.cm-strip>div{flex:1 1 150px;padding:0 20px 14px 0}
+.cm-strip b{display:block;font-size:40px;font-weight:600;letter-spacing:-.03em;line-height:1.05}
+.cm-strip span{display:block;margin-top:6px;font-size:13px;color:#6e6e73}
+.cm-stack{display:flex;height:8px;border-radius:99px;overflow:hidden;background:#e8e8ed;margin:22px 0 14px}
 .cm-stack i{display:block;height:100%}
-.cm-hot{background:#e5484d}.cm-warm{background:#f5a524}
-.cm-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 14px}
-.cm-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.cm-ev td{font-size:12px}.cm-ev td:first-child{white-space:nowrap;color:#6e6e73}
-.cm-key{grid-template-columns:repeat(4,minmax(0,1fr))!important}
-@media(max-width:700px){.cm-key{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
-.cm-head{font-size:18px;font-weight:700;line-height:1.35;margin:2px 0 4px}
-.cm-det{margin-top:14px;border:1px solid #e8e8ed;border-radius:14px;padding:4px 14px;background:#fff}
-.cm-det>summary{cursor:pointer;font-weight:700;padding:10px 0;list-style:none}
+.cm-hot{background:#ff453a}.cm-warm{background:#ff9f0a}.cm-cold{background:#d2d2d7}
+.cm-legend{font-size:14px;line-height:1.45}
+.cm-legend>div{display:flex;gap:10px;align-items:baseline;padding:5px 0}
+.cm-legend em{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
+.cm-legend b{min-width:96px;font-weight:600}.cm-legend b span{font-weight:400;color:#6e6e73;margin-left:4px}.cm-legend>div>span{color:#6e6e73}
+.cm-note{font-size:12px;color:#86868b;margin-top:10px}
+.cm-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 24px}
+.cm-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.cm-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 48px}
+.cm-rows{display:block;margin:4px 0 10px}
+.cm-rows>div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid #e8e8ed;font-size:14px}
+.cm-rows>div:last-child{border-bottom:0}
+.cm-rows span{color:#6e6e73}.cm-rows b{font-weight:500;text-align:right}.cm-rows i{font-style:normal;color:#86868b;font-size:12px;margin-left:6px}
+.cm-compact>div{padding:5px 0;font-size:13px}
+.cm-sub{display:flex;align-items:center;gap:6px;margin:6px 0 4px;font-size:14px}.cm-sub .cm-tag{margin-left:0}
+.cm-panel{background:#fff;border:0;border-radius:22px;padding:8px 28px 22px;box-shadow:0 0 0 1px #e8e8ed}
+.cm-panel label.label{font-size:12px;color:#6e6e73;font-weight:500}
+.cm-det{margin-top:0;border:0;border-top:1px solid #d2d2d7;border-radius:0;padding:4px 0;background:transparent}
+.cm-det>summary{cursor:pointer;font-weight:600;font-size:19px;letter-spacing:-.01em;padding:18px 0;list-style:none}
 .cm-det>summary::-webkit-details-marker{display:none}
-.cm-det>summary:after{content:"Show";float:right;font-weight:600;font-size:12px;color:#6e6e73}
-.cm-det[open]>summary:after{content:"Hide"}
-.cm-tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
-.cm-tier{border-radius:12px;padding:10px 12px;background:#f7f7f9}
-.cm-tier b{display:block;font-size:20px}.cm-tier span{font-size:12px;color:#6e6e73}
-@media(max-width:700px){.cm-tiers{grid-template-columns:repeat(1,minmax(0,1fr))}.cm-form,.cm-two{grid-template-columns:repeat(1,minmax(0,1fr))}}
+.cm-det>summary:after{content:"+";float:right;font-weight:300;font-size:26px;line-height:1;color:#86868b}
+.cm-det[open]>summary:after{content:"–"}
+.cm-ev td{font-size:12px}.cm-ev td:first-child{white-space:nowrap;color:#86868b}
+@media(max-width:700px){.cm-hero{padding:28px 22px 22px;border-radius:22px}.cm-head{font-size:25px}.cm-strip b{font-size:30px}.cm-form,.cm-two,.cm-cols{grid-template-columns:1fr}}
 `;
 
 const sectionHtml = `
 <section id="cachemgr" class="view"><div class="sectionhead"><div><strong>Cache manager</strong><p class="sub" id="cmLabel">Loading…</p></div><button id="cmRefresh" class="quiet">&#8635; Refresh</button></div>
 
-<div class="card panel section">
+<div class="cm-hero">
 <div id="cmHeadline" class="cm-head">Loading…</div>
 <div class="sub"><span id="cmState" class="cm-badge">&#8212;</span> <span id="cmStateNote"></span></div>
-<div id="cmKey" class="tmp-grid cm-key" style="margin-top:12px"></div>
-<div class="cm-tiers">
-<div class="cm-tier"><b id="cmTHot">&#8212;</b><strong>Hot</strong><br><span>Songs you play again and again. Kept in memory for the fastest answers.</span></div>
-<div class="cm-tier"><b id="cmTWarm">&#8212;</b><strong>Warm</strong><br><span>Songs searched or played recently. Kept in memory for a while.</span></div>
-<div class="cm-tier"><b id="cmTCold">&#8212;</b><strong>Cold</strong><br><span>Everything else. Always safe in the saved index and found on demand.</span></div>
+<div id="cmKey" class="cm-strip"></div>
+<div class="cm-stack" id="cmStack" style="margin-top:14px"></div>
+<div class="cm-legend">
+<div><em class="cm-hot"></em><b>Hot <span id="cmTHot">&#8212;</span></b><span>Songs you play again and again. Kept in memory for the fastest answers.</span></div>
+<div><em class="cm-warm"></em><b>Warm <span id="cmTWarm">&#8212;</span></b><span>Searched or played recently. Kept in memory for a while.</span></div>
+<div><em class="cm-cold"></em><b>Cold <span id="cmTCold">&#8212;</span></b><span>Everything else. Always safe in the saved index and found on demand.</span></div>
 </div>
-<div class="cm-stack" id="cmStack"></div><div class="sub" id="cmStackLabel"></div>
-<div class="sub">Clearing or evicting Hot and Warm never removes a song from your library.</div>
+<div class="sub" id="cmStackLabel" style="margin-top:6px"></div>
+<div class="cm-note">Clearing or evicting Hot and Warm never removes a song from your library.</div>
 </div>
 
-<div class="cm-h"><strong>Quick settings</strong></div>
-<div class="card formcard">
+<div class="cm-h"><strong>Settings</strong></div>
+<div class="cm-panel formcard">
 <div class="cm-form">
 <div><label class="label" for="cmEnabled">Automatic cache management</label><select id="cmEnabled" class="input"><option value="true">On</option><option value="false">Off (every search goes to the index)</option></select></div>
 <div><label class="label" for="cmSafety">Memory kept free (% of RAM)</label><input id="cmSafety" class="input" type="number" min="5" max="50" step="1"></div>
@@ -66,24 +84,25 @@ const sectionHtml = `
 <div class="sub">The song index cannot be changed or deleted from this page.</div>
 </div>
 
-<div class="cm-two" style="margin-top:14px">
-<div class="card"><strong>Most played songs</strong><div class="tmp-scroll"><table class="tmp-table"><thead><tr><th>Song</th><th>Plays</th><th>Tier</th></tr></thead><tbody id="cmSongs"></tbody></table></div></div>
-<div class="card"><strong>Most searched artists</strong><div class="tmp-scroll"><table class="tmp-table"><thead><tr><th>Artist</th><th>Demand</th><th>Songs</th></tr></thead><tbody id="cmArtists"></tbody></table></div></div>
+<div class="cm-h"><strong>Most played</strong></div>
+<div class="cm-two">
+<div><strong>Songs</strong><div class="tmp-scroll"><table class="tmp-table"><thead><tr><th>Song</th><th>Plays</th><th>Tier</th></tr></thead><tbody id="cmSongs"></tbody></table></div></div>
+<div><strong>Most searched artists</strong><div class="tmp-scroll"><table class="tmp-table"><thead><tr><th>Artist</th><th>Demand</th><th>Songs</th></tr></thead><tbody id="cmArtists"></tbody></table></div></div>
 </div>
 
-<details class="cm-det"><summary>Speed and activity details <span class="cm-tag cm-measured">measured</span></summary>
-<div id="cmCat" class="tmp-grid"></div>
-<div id="cmPerf" class="tmp-grid" style="margin-top:10px"></div>
+<div class="cm-h" style="margin-bottom:0"><strong>Details</strong></div>
+<details class="cm-det"><summary>Speed and activity <span class="cm-tag cm-measured">measured</span></summary>
+<div class="cm-cols"><div id="cmCat" class="cm-rows"></div><div id="cmPerf" class="cm-rows"></div></div>
 <div class="tmp-scroll" style="margin-top:10px"><table class="tmp-table"><thead><tr><th>Search answered by</th><th>Searches</th><th>Average</th><th>Median</th><th>95th percentile</th><th>Slowest</th></tr></thead><tbody id="cmLat"></tbody></table></div>
 <div class="sub" id="cmCatSrc" style="padding-bottom:10px"></div>
 </details>
 
 <details class="cm-det"><summary>Memory details</summary>
-<div class="sub">Render&#39;s memory limit covers the whole container (Node, SQLite, the Telegram client and stream buffers), not only the JavaScript heap.</div>
-<div class="cm-h"><strong>Process and container</strong><span class="cm-tag cm-measured">measured</span></div>
-<div id="cmMemM" class="tmp-grid"></div>
-<div class="cm-h"><strong>Cache memory</strong><span class="cm-tag cm-estimated">estimated</span><span class="sub">from a per-record cost model, not a heap snapshot</span></div>
-<div id="cmMemE" class="tmp-grid" style="padding-bottom:10px"></div>
+<div class="cm-cols" style="padding-bottom:8px">
+<div><div class="cm-sub"><strong>Process and container</strong><span class="cm-tag cm-measured">measured</span></div><div id="cmMemM" class="cm-rows cm-compact"></div></div>
+<div><div class="cm-sub"><strong>Cache memory</strong><span class="cm-tag cm-estimated">estimated</span></div><div id="cmMemE" class="cm-rows cm-compact"></div><div class="cm-stack" id="cmBudget" style="height:6px;margin:6px 0 2px"></div><div class="sub" id="cmBudgetLabel" style="font-size:11px"></div></div>
+</div>
+<div class="sub" style="font-size:11px;padding-bottom:10px">Render&#39;s limit covers the whole container, not just the JavaScript heap. Cache figures come from a per-record cost model, not a heap snapshot.</div>
 </details>
 
 <details class="cm-det"><summary>Cache events and evictions</summary>
@@ -92,7 +111,7 @@ const sectionHtml = `
 </details>
 </section>`;
 
-const overviewHtml = "<div class=\"card panel\" id=\"cacheOverview\" aria-label=\"Cache manager overview\"><div class=\"sectionhead\"><div><strong>Cache manager</strong><p class=\"sub\" id=\"coHeadline\">Loading&hellip;</p></div><button class=\"quiet\" data-goto=\"cachemgr\">Open tab &rarr;</button></div><div class=\"mini\"><div><span>Songs indexed</span><strong id=\"coTotal\">&mdash;</strong></div><div><span>Kept in memory</span><strong id=\"coCached\">&mdash;</strong></div><div><span>Answered instantly</span><strong id=\"coRate\">&mdash;</strong></div><div><span>Memory</span><strong id=\"coState\">&mdash;</strong></div></div></div>";
+const overviewHtml = "<div class=\"card panel\" id=\"cacheOverview\" aria-label=\"Cache manager overview\"><div class=\"sectionhead\"><div><strong>Cache manager</strong><p class=\"sub\" id=\"coHeadline\">Loading&hellip;</p></div><button class=\"quiet\" data-goto=\"cachemgr\">Open tab &rarr;</button></div><div class=\"cm-strip\"><div><span>Songs indexed</span><b id=\"coTotal\">&mdash;</b></div><div><span>Kept in memory</span><b id=\"coCached\">&mdash;</b></div><div><span>Answered instantly</span><b id=\"coRate\">&mdash;</b></div><div><span>Memory</span><b id=\"coState\">&mdash;</b></div></div></div>";
 
 const js = `
 (function(){
@@ -102,8 +121,9 @@ function jpost(path,body){return api(path,{method:"POST",headers:{"Content-Type"
 function num(n){return n==null?"—":Number(n).toLocaleString()}
 function fb(n){if(n==null)return "—";var u=["B","KB","MB","GB"],i=0,v=Number(n);while(v>=1024&&i<3){v/=1024;i++}return (i===0?v.toFixed(0):v.toFixed(1))+" "+u[i]}
 function ms(n){return n==null?"—":(n<10?n.toFixed(2):n.toFixed(1))+" ms"}
-function stat(label,value,sub){return el("div",{class:"tmp-stat"},[el("b",{text:value}),el("span",{text:label+(sub?" · "+sub:"")})])}
-function fill(id,items){var g=$(id);g.textContent="";items.forEach(function(s){g.appendChild(stat(s[0],s[1],s[2]))})}
+function fill(id,items){var g=$(id);g.textContent="";var strip=g.classList.contains("cm-strip");items.forEach(function(s){
+  if(strip)g.appendChild(el("div",null,[el("b",{text:s[1]}),el("span",{text:s[0]+(s[2]?" · "+s[2]:"")})]));
+  else g.appendChild(el("div",null,[el("span",{text:s[0]}),el("b",null,[s[1],s[2]?el("i",{text:s[2]}):null])]))})}
 function row(cells){return el("tr",null,cells.map(function(c){return el("td",{text:c==null?"—":String(c)})}))}
 function empty(tb,cols,text){tb.textContent="";var td=el("td",{colspan:String(cols),class:"sub",text:text});tb.appendChild(el("tr",null,[td]))}
 
@@ -136,7 +156,7 @@ function render(c){
   fill("#cmCat",[["Indexed audio files",num(cat.totalIndexedFiles),"all tiers"],["Distinct songs",num(cat.distinctSongs)],["Audio variants",num(cat.audioVariants)],["In Hot",num(cat.hot)],["In Warm",num(cat.warm)],["In Cold only",num(cat.cold)],["Cached in RAM",num(cat.cached)],["Share cached",cat.cachedPercent+"%"]]);
   var t=Math.max(1,cat.totalIndexedFiles),st=$("#cmStack");st.textContent="";
   st.appendChild(el("i",{class:"cm-hot",style:"width:"+Math.max(cat.hot?0.5:0,cat.hot/t*100)+"%"}));st.appendChild(el("i",{class:"cm-warm",style:"width:"+Math.max(cat.warm?0.5:0,cat.warm/t*100)+"%"}));
-  $("#cmStackLabel").textContent="Hot "+num(cat.hot)+" · Warm "+num(cat.warm)+" · the rest of the catalogue is read from the index when needed. Index size on disk: "+fb(cat.indexFileBytes);
+  $("#cmStackLabel").textContent="Saved index size on disk: "+fb(cat.indexFileBytes);
   fill("#cmPerf",[["Hot hits",num(p.hotHits)],["Warm hits",num(p.warmHits)],["Known misses",num(p.negativeHits)],["Cold index lookups",num(p.coldLookups)],["Cache hit rate",p.hitRate==null?"—":p.hitRate+"%"],["Failed cold lookups",num(p.failedColdLookups)],["Promotions",num(p.promotions),num(p.promotionsToHot)+" to Hot"],["Demotions",num(p.demotions)],["Evictions",num(p.evictions)],["Invalidations",num(p.invalidations)],["Shared identical searches",num(p.singleFlightShared)],["Streams counted",num(p.streams.successful),num(p.streams.failed)+" failed · "+num(p.streams.partial)+" partial"]]);
   var lb=$("#cmLat");lb.textContent="";[["Hot","hot"],["Warm","warm"],["Known miss","negative"],["Cold index","cold"]].forEach(function(r){var s=p.latencyMs[r[1]];lb.appendChild(row([r[0],num(s.count),ms(s.avgMs),ms(s.p50Ms),ms(s.p95Ms),ms(s.maxMs)]))});
   var ab=$("#cmArtists");ab.textContent="";if(!p.topArtists.length)empty(ab,3,"No artist searches yet.");p.topArtists.forEach(function(a){ab.appendChild(row([a.name,a.score,a.songs]))});
@@ -144,8 +164,10 @@ function render(c){
   var stt=$("#cmState");stt.textContent=m.state;stt.className="cm-badge cm-"+m.state;
   $("#cmStateNote").textContent=({normal:"Cache may grow within its budget.",elevated:"Cache growth is paused.",pressure:"Evicting low-value cache entries.",critical:"Cache is shrunk to the minimum; background indexing is slowed.",unmonitored:"Memory limit not detected; a conservative fixed budget is used."})[m.state]||"";
   var x=m.measured,e=m.estimated;
-  fill("#cmMemM",[["Process RSS",fb(x.rssBytes)],["Heap used",fb(x.heapUsedBytes),"limit "+fb(x.heapLimitBytes)],["External",fb(x.externalBytes)],["ArrayBuffers",fb(x.arrayBuffersBytes)],["Container working set",fb(x.containerWorkingSetBytes),x.containerScope],["Container limit",fb(x.containerLimitBytes),x.limitSource||"not detected"],["Safe limit",fb(x.safeLimitBytes),(c.safetyPercent||"?")+"% kept free"],["Free before safe limit",fb(x.headroomBytes)]]);
-  fill("#cmMemE",[["Hot tier",fb(e.hotBytes)],["Warm tier",fb(e.warmBytes)],["Remembered queries",fb(e.queryMemoBytes)],["Usage statistics",fb(e.usageStatsBytes)],["Cache total",fb(e.cacheTotalBytes),"budget "+fb(m.budget.allowedBytes)],["Active stream buffers",fb(e.streamBuffersBytes),num(e.activeStreams)+" streams, kept separate"],["Telegram client","in RSS","not measurable alone"]]);
+  fill("#cmMemM",[["Process RSS",fb(x.rssBytes)],["Heap used",fb(x.heapUsedBytes),"limit "+fb(x.heapLimitBytes)],["External",fb(x.externalBytes)],["ArrayBuffers",fb(x.arrayBuffersBytes)],["Container in use",fb(x.containerWorkingSetBytes)],["Container limit",fb(x.containerLimitBytes),x.limitSource||"not detected"],["Safe limit",fb(x.safeLimitBytes),(c.safetyPercent||"?")+"% free"],["Free before limit",fb(x.headroomBytes)]]);
+  fill("#cmMemE",[["Hot tier",fb(e.hotBytes)],["Warm tier",fb(e.warmBytes)],["Remembered queries",fb(e.queryMemoBytes)],["Usage statistics",fb(e.usageStatsBytes)],["Cache total",fb(e.cacheTotalBytes)],["Stream buffers",fb(e.streamBuffersBytes),num(e.activeStreams)+" active, separate"],["Telegram client","in RSS"]]);
+  var used=e.cacheTotalBytes,cap=m.budget.allowedBytes||1,bar=$("#cmBudget");bar.textContent="";bar.appendChild(el("i",{class:used/cap>0.85?"cm-warm":"cm-hot",style:"width:"+Math.min(100,used/cap*100)+"%;background:"+(used/cap>0.85?"#f5a524":"#34a853")}));
+  $("#cmBudgetLabel").textContent="Cache uses "+fb(used)+" of its "+fb(cap)+" budget";
   var s=c.settings;
   if(document.activeElement&&document.activeElement.closest&&!document.activeElement.closest("#cachemgr .formcard")||!CM.filled){
     $("#cmEnabled").value=String(s.enabled);$("#cmEnabled").disabled=Boolean(s.lockedByEnvironment);$("#cmSafety").value=c.safetyPercent;$("#cmMax").value=Math.round(s.maxCacheBytes/1048576);$("#cmHotOk").value=s.hotMinSuccessScore;$("#cmHotScore").value=s.hotMinScore;$("#cmDemote").value=s.hotDemoteRatio;$("#cmPromote").value=s.promotePerSearch;$("#cmHalf").value=s.halfLifeHours;$("#cmRetain").value=s.retentionDays;CM.filled=true;
