@@ -3,49 +3,53 @@
 // only ever written with textContent, never innerHTML. Nothing on this tab can delete or edit the song index.
 
 const css = `
-.cm-badge{display:inline-block;border-radius:99px;padding:3px 10px;font-size:11px;font-weight:700;background:#f2f2f4;color:#6e6e73}
-.cm-normal{background:#e6f6ec;color:#1b7a43}.cm-elevated{background:#fff4e0;color:#a15c00}
-.cm-pressure{background:#ffe9d6;color:#b04a00}.cm-critical{background:#fff1f0;color:#c9342b}
-.cm-tag{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:middle}
-.cm-measured{background:#e8f1ff;color:#0a58c9}.cm-estimated{background:#f4ecff;color:#6b3fb5}
-.cm-h{margin:18px 0 6px;display:flex;align-items:center;flex-wrap:wrap;gap:6px}
-.cm-stack{display:flex;height:10px;border-radius:99px;overflow:hidden;background:#e8e8ed;margin:8px 0 4px}
+#cachemgr,#cacheOverview{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;color:#1d1d1f}
+.cm-badge{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:4px 12px;font-size:12px;font-weight:600;background:#f5f5f7;color:#6e6e73}
+.cm-badge:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.cm-normal{background:#eaf7ee;color:#248a3d}.cm-elevated{background:#fff6e5;color:#b25000}
+.cm-pressure{background:#fff0e0;color:#c93400}.cm-critical{background:#fff0ef;color:#d70015}
+.cm-tag{font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;border-radius:99px;padding:2px 8px;margin-left:6px;vertical-align:middle}
+.cm-measured{background:#eef4ff;color:#0066cc}.cm-estimated{background:#f5eeff;color:#8944ab}
+.cm-h{margin:44px 0 12px;display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.cm-h strong{font-size:21px;font-weight:600;letter-spacing:-.01em}
+.cm-hero{background:#fff;border-radius:28px;padding:44px 40px 32px;margin-top:8px}
+.cm-head{font-size:32px;font-weight:600;line-height:1.14;letter-spacing:-.022em;margin:0 0 14px;max-width:760px}
+.cm-strip{display:flex;flex-wrap:wrap;margin:34px 0 8px}
+.cm-strip>div{flex:1 1 150px;padding:0 20px 14px 0}
+.cm-strip b{display:block;font-size:40px;font-weight:600;letter-spacing:-.03em;line-height:1.05}
+.cm-strip span{display:block;margin-top:6px;font-size:13px;color:#6e6e73}
+.cm-stack{display:flex;height:8px;border-radius:99px;overflow:hidden;background:#e8e8ed;margin:22px 0 14px}
 .cm-stack i{display:block;height:100%}
-.cm-hot{background:#e5484d}.cm-warm{background:#f5a524}
-.cm-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 14px}
-.cm-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.cm-ev td{font-size:12px}.cm-ev td:first-child{white-space:nowrap;color:#6e6e73}
-.cm-strip{display:flex;flex-wrap:wrap;gap:0;margin:14px 0 4px;border-top:1px solid #ececf0}
-.cm-strip>div{flex:1 1 140px;padding:12px 16px 4px 0}
-.cm-strip b{display:block;font-size:22px;font-weight:700;letter-spacing:-.01em}
-.cm-strip span{font-size:12px;color:#6e6e73}
+.cm-hot{background:#ff453a}.cm-warm{background:#ff9f0a}.cm-cold{background:#d2d2d7}
+.cm-legend{font-size:14px;line-height:1.45}
+.cm-legend>div{display:flex;gap:10px;align-items:baseline;padding:5px 0}
+.cm-legend em{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
+.cm-legend b{min-width:96px;font-weight:600}.cm-legend b span{font-weight:400;color:#6e6e73;margin-left:4px}.cm-legend>div>span{color:#6e6e73}
+.cm-note{font-size:12px;color:#86868b;margin-top:10px}
+.cm-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 24px}
+.cm-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.cm-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 48px}
 .cm-rows{display:block;margin:4px 0 10px}
-.cm-rows>div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid #f0f0f3;font-size:13px}
+.cm-rows>div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid #e8e8ed;font-size:14px}
 .cm-rows>div:last-child{border-bottom:0}
-.cm-rows span{color:#6e6e73}.cm-rows b{font-weight:600;text-align:right}.cm-rows i{font-style:normal;color:#8e8e93;font-size:12px;margin-left:6px}
-.cm-compact>div{padding:3px 0;font-size:12px}
-.cm-sub{display:flex;align-items:center;gap:6px;margin:4px 0 2px;font-size:13px}
-.cm-sub .cm-tag{margin-left:0}
-.cm-legend{margin-top:10px;font-size:13px}
-.cm-legend>div{display:flex;gap:8px;align-items:baseline;padding:4px 0}
-.cm-legend em{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none;transform:translateY(0)}
-.cm-legend b{min-width:56px}.cm-legend span{color:#6e6e73}
-.cm-cold{background:#c7c7cc}
-.cm-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 36px}
-@media(max-width:700px){.cm-cols{grid-template-columns:1fr}}
-.cm-head{font-size:18px;font-weight:700;line-height:1.35;margin:2px 0 4px}
-.cm-det{margin-top:14px;border:1px solid #e8e8ed;border-radius:14px;padding:4px 14px;background:#fff}
-.cm-det>summary{cursor:pointer;font-weight:700;padding:10px 0;list-style:none}
+.cm-rows span{color:#6e6e73}.cm-rows b{font-weight:500;text-align:right}.cm-rows i{font-style:normal;color:#86868b;font-size:12px;margin-left:6px}
+.cm-compact>div{padding:5px 0;font-size:13px}
+.cm-sub{display:flex;align-items:center;gap:6px;margin:6px 0 4px;font-size:14px}.cm-sub .cm-tag{margin-left:0}
+.cm-panel{background:#fff;border:0;border-radius:22px;padding:8px 28px 22px;box-shadow:0 0 0 1px #e8e8ed}
+.cm-panel label.label{font-size:12px;color:#6e6e73;font-weight:500}
+.cm-det{margin-top:0;border:0;border-top:1px solid #d2d2d7;border-radius:0;padding:4px 0;background:transparent}
+.cm-det>summary{cursor:pointer;font-weight:600;font-size:19px;letter-spacing:-.01em;padding:18px 0;list-style:none}
 .cm-det>summary::-webkit-details-marker{display:none}
-.cm-det>summary:after{content:"Show";float:right;font-weight:600;font-size:12px;color:#6e6e73}
-.cm-det[open]>summary:after{content:"Hide"}
-@media(max-width:700px){.cm-form,.cm-two{grid-template-columns:repeat(1,minmax(0,1fr))}}
+.cm-det>summary:after{content:"+";float:right;font-weight:300;font-size:26px;line-height:1;color:#86868b}
+.cm-det[open]>summary:after{content:"–"}
+.cm-ev td{font-size:12px}.cm-ev td:first-child{white-space:nowrap;color:#86868b}
+@media(max-width:700px){.cm-hero{padding:28px 22px 22px;border-radius:22px}.cm-head{font-size:25px}.cm-strip b{font-size:30px}.cm-form,.cm-two,.cm-cols{grid-template-columns:1fr}}
 `;
 
 const sectionHtml = `
 <section id="cachemgr" class="view"><div class="sectionhead"><div><strong>Cache manager</strong><p class="sub" id="cmLabel">Loading…</p></div><button id="cmRefresh" class="quiet">&#8635; Refresh</button></div>
 
-<div class="card panel section">
+<div class="cm-hero">
 <div id="cmHeadline" class="cm-head">Loading…</div>
 <div class="sub"><span id="cmState" class="cm-badge">&#8212;</span> <span id="cmStateNote"></span></div>
 <div id="cmKey" class="cm-strip"></div>
@@ -56,11 +60,11 @@ const sectionHtml = `
 <div><em class="cm-cold"></em><b>Cold <span id="cmTCold">&#8212;</span></b><span>Everything else. Always safe in the saved index and found on demand.</span></div>
 </div>
 <div class="sub" id="cmStackLabel" style="margin-top:6px"></div>
-<div class="sub">Clearing or evicting Hot and Warm never removes a song from your library.</div>
+<div class="cm-note">Clearing or evicting Hot and Warm never removes a song from your library.</div>
 </div>
 
-<div class="cm-h"><strong>Quick settings</strong></div>
-<div class="card formcard">
+<div class="cm-h"><strong>Settings</strong></div>
+<div class="cm-panel formcard">
 <div class="cm-form">
 <div><label class="label" for="cmEnabled">Automatic cache management</label><select id="cmEnabled" class="input"><option value="true">On</option><option value="false">Off (every search goes to the index)</option></select></div>
 <div><label class="label" for="cmSafety">Memory kept free (% of RAM)</label><input id="cmSafety" class="input" type="number" min="5" max="50" step="1"></div>
@@ -80,12 +84,14 @@ const sectionHtml = `
 <div class="sub">The song index cannot be changed or deleted from this page.</div>
 </div>
 
-<div class="cm-two" style="margin-top:14px">
-<div class="card"><strong>Most played songs</strong><div class="tmp-scroll"><table class="tmp-table"><thead><tr><th>Song</th><th>Plays</th><th>Tier</th></tr></thead><tbody id="cmSongs"></tbody></table></div></div>
-<div class="card"><strong>Most searched artists</strong><div class="tmp-scroll"><table class="tmp-table"><thead><tr><th>Artist</th><th>Demand</th><th>Songs</th></tr></thead><tbody id="cmArtists"></tbody></table></div></div>
+<div class="cm-h"><strong>Most played</strong></div>
+<div class="cm-two">
+<div><strong>Songs</strong><div class="tmp-scroll"><table class="tmp-table"><thead><tr><th>Song</th><th>Plays</th><th>Tier</th></tr></thead><tbody id="cmSongs"></tbody></table></div></div>
+<div><strong>Most searched artists</strong><div class="tmp-scroll"><table class="tmp-table"><thead><tr><th>Artist</th><th>Demand</th><th>Songs</th></tr></thead><tbody id="cmArtists"></tbody></table></div></div>
 </div>
 
-<details class="cm-det"><summary>Speed and activity details <span class="cm-tag cm-measured">measured</span></summary>
+<div class="cm-h" style="margin-bottom:0"><strong>Details</strong></div>
+<details class="cm-det"><summary>Speed and activity <span class="cm-tag cm-measured">measured</span></summary>
 <div class="cm-cols"><div id="cmCat" class="cm-rows"></div><div id="cmPerf" class="cm-rows"></div></div>
 <div class="tmp-scroll" style="margin-top:10px"><table class="tmp-table"><thead><tr><th>Search answered by</th><th>Searches</th><th>Average</th><th>Median</th><th>95th percentile</th><th>Slowest</th></tr></thead><tbody id="cmLat"></tbody></table></div>
 <div class="sub" id="cmCatSrc" style="padding-bottom:10px"></div>
