@@ -36,7 +36,14 @@ const sectionHtml = `
 </div>
 <div class="toolbar" style="margin-top:12px"><span id="bkCtlStatus" class="status" role="status" aria-live="polite"></span></div><div id="bkCtlHint" class="sub"></div></div>
 
-<div class="card section"><strong>4 · Automatic backup settings</strong><p class="sub">TeleFLAC automatically checks for missing music and backs it up during your selected schedule.</p>
+<div class="card section"><strong>4 · Snapshots &amp; recovery</strong>
+<div class="bkexplain"><div><b>Archive</b><br>Stores the actual audio files in your private Telegram archive channel.</div><div><b>Snapshot</b><br>Stores the index data (the list of what is where) that TeleFLAC needs to recover after a restart or wipe.</div></div>
+<div id="bkSnapGrid" class="ovstats"></div><div id="bkSnapEmpty" class="ovempty" hidden></div>
+<div class="toolbar" style="margin-top:14px"><button id="bkSnap" class="primary">Create both snapshots now</button><button id="bkRestore" class="danger">Restore from snapshot…</button><span id="bkSnapStatus" class="status" role="status" aria-live="polite"></span></div>
+<p class="sub">Creating snapshots exports records TeleFLAC already has. It does not rescan Telegram. <b>Restore</b> replaces the current backup index and queue with the newest valid snapshot, then rescans the archive. It does not touch Telegram messages or the main index, and always asks you to confirm first.</p>
+<details class="section"><summary class="sub" style="cursor:pointer">View snapshot history</summary><div id="bkSnapHistory"></div></details></div>
+
+<div class="card section"><strong>5 · Automatic backup settings</strong><p class="sub">TeleFLAC automatically checks for missing music and backs it up during your selected schedule.</p>
 <div class="tmp-form" style="margin-top:10px">
 <div><label class="label" for="bkArchive">Archive Telegram channel</label><input id="bkArchive" class="input" maxlength="200" placeholder="-1001234567890 or @username or t.me link"><div class="fielderr" id="bkArchiveErr"></div></div>
 <div><label class="label" for="bkSnapChan">Shared snapshot destination channel</label><input id="bkSnapChan" class="input" maxlength="200" placeholder="-1009876543210 (must differ from the archive)"><div class="fielderr" id="bkSnapChanErr"></div></div>
@@ -45,13 +52,6 @@ const sectionHtml = `
 </div>
 <p class="sub">Defaults: Asia/Kathmandu, 00:00 to 06:00. Both channels must be private channels the TeleFLAC Telegram account can post in. Saving checks this with Telegram.</p>
 <div class="toolbar" style="margin-top:8px"><button id="bkSave" class="primary">Save settings</button><span id="bkSaveStatus" class="status" role="status" aria-live="polite"></span></div></div>
-
-<div class="card section"><strong>5 · Snapshots &amp; recovery</strong>
-<div class="bkexplain"><div><b>Archive</b><br>Stores the actual audio files in your private Telegram archive channel.</div><div><b>Snapshot</b><br>Stores the index data (the list of what is where) that TeleFLAC needs to recover after a restart or wipe.</div></div>
-<div id="bkSnapGrid" class="ovstats"></div><div id="bkSnapEmpty" class="ovempty" hidden></div>
-<div class="toolbar" style="margin-top:14px"><button id="bkSnap" class="primary">Create both snapshots now</button><button id="bkRestore" class="danger">Restore from snapshot…</button><span id="bkSnapStatus" class="status" role="status" aria-live="polite"></span></div>
-<p class="sub">Creating snapshots exports records TeleFLAC already has. It does not rescan Telegram. <b>Restore</b> replaces the current backup index and queue with the newest valid snapshot, then rescans the archive. It does not touch Telegram messages or the main index, and always asks you to confirm first.</p>
-<details class="section"><summary class="sub" style="cursor:pointer">View snapshot history</summary><div id="bkSnapHistory"></div></details></div>
 
 <div class="card section"><div class="sectionhead"><div><strong>6 · Backup activity</strong><p class="sub">What happened recently, newest first. Kept while the service is running.</p></div><div class="toolbar"><select id="bkLevel" class="input" style="width:150px" aria-label="Filter backup activity"><option value="">All events</option><option value="error">Errors</option><option value="warn">Warnings</option></select></div></div><div id="bkEvents"><div class="ovloading">Loading activity…</div></div></div>
 

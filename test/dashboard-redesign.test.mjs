@@ -31,8 +31,8 @@ test("Overview follows the agreed order and carries both new summary cards", asy
   const html = await h.page();
   const ov = html.slice(html.indexOf('<section id="overview"'), html.indexOf('<section id="sources"'));
   const at = (needle) => { const i = ov.indexOf(needle); assert.ok(i >= 0, `Overview is missing ${needle}`); return i; };
-  const order = [at('id="songs"'), at('id="librarySize"'), at('id="sourceCount"'), at('id="played"'), at('aria-label="Monthly bandwidth used"'), at('id="ovHealthCard"'), at('id="scanBar"'), at('id="tmpOverview"'), at('id="backupOverview"'), at('id="recent"')];
-  assert.deepEqual(order, [...order].sort((a, b) => a - b), "the four fixed KPI cards remain first, followed by the unchanged bandwidth card, health, indexing, temporary addons, backup and recent activity");
+  const order = [at('id="songs"'), at('id="librarySize"'), at('id="sourceCount"'), at('id="played"'), at('aria-label="Monthly bandwidth used"'), at('id="ovHealthCard"'), at('id="scanBar"'), at('id="backupOverview"'), at('id="tmpOverview"'), at('id="cacheOverview"'), at('id="recent"')];
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), "the four fixed KPI cards remain first, followed by the unchanged bandwidth card, health, indexing, backup, temporary addons, cache manager and recent activity");
   for (const id of ["tmpOvActive", "tmpOvTotal", "tmpOvExpired", "tmpOvRevoked", "tmpOvBytes", "tmpOvMonth", "tmpOvLatest", "tmpOvNext", "tmpOvStatus"]) assert.ok(ov.includes(`id="${id}"`), `temporary addons card shows ${id}`);
   for (const id of ["bkOverviewStatus", "bkOverviewVerified", "bkOverviewCount", "bkOverviewMissing", "bkOverviewWaiting", "bkOverviewFailed", "bkOverviewScanPct", "bkOverviewLast", "bkOverviewSnapshot", "bkOverviewRecovery"]) assert.ok(ov.includes(`id="${id}"`), `backup card shows ${id}`);
   assert.ok(ov.includes('data-goto="temporary"') && /Manage Temporary Addons/.test(ov), "temporary addons card links to its tab");
@@ -47,7 +47,7 @@ test("Backup & recovery tab has the seven sections in order and keeps every cont
   const h = await boot();
   const html = await h.page();
   const tab = html.slice(html.indexOf('<section id="backup"'), html.indexOf("</section>", html.indexOf('<section id="backup"')));
-  const heads = ["1 · Backup health", "2 · Backup progress", "3 · Main backup controls", "4 · Automatic backup settings", "5 · Snapshots &amp; recovery", "6 · Backup activity", "7 · Advanced diagnostics"].map((t) => { const i = tab.indexOf(t); assert.ok(i >= 0, `missing section ${t}`); return i; });
+  const heads = ["1 · Backup health", "2 · Backup progress", "3 · Main backup controls", "4 · Snapshots &amp; recovery", "5 · Automatic backup settings", "6 · Backup activity", "7 · Advanced diagnostics"].map((t) => { const i = tab.indexOf(t); assert.ok(i >= 0, `missing section ${t}`); return i; });
   assert.deepEqual(heads, [...heads].sort((a, b) => a - b));
   // every control and diagnostic that existed before the redesign
   for (const id of ["bkArchive", "bkSnapChan", "bkTz", "bkStart", "bkEnd", "bkSave", "bkScan", "bkCompare", "bkPause", "bkResume", "bkRetry", "bkSnap", "bkRestore", "bkReset", "bkRefresh", "bkLevel", "bkEvents", "bkFailed", "bkProgress", "bkEtaGrid", "bkEtaNote", "bkSnapGrid", "bkArchiveGrid", "bkReconGrid", "bkActGrid", "bkCurrent", "bkBanner"]) assert.ok(tab.includes(`id="${id}"`), `lost ${id}`);

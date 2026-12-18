@@ -111,7 +111,7 @@ const sectionHtml = `
 </details>
 </section>`;
 
-const overviewHtml = "<div class=\"card panel\" id=\"cacheOverview\" aria-label=\"Cache manager overview\"><div class=\"sectionhead\"><div><strong>Cache manager</strong><p class=\"sub\" id=\"coHeadline\">Loading&hellip;</p></div><button class=\"quiet\" data-goto=\"cachemgr\">Open tab &rarr;</button></div><div class=\"cm-strip\"><div><span>Songs indexed</span><b id=\"coTotal\">&mdash;</b></div><div><span>Kept in memory</span><b id=\"coCached\">&mdash;</b></div><div><span>Answered instantly</span><b id=\"coRate\">&mdash;</b></div><div><span>Memory</span><b id=\"coState\">&mdash;</b></div></div></div>";
+const overviewHtml = "<div class=\"card panel\" id=\"cacheOverview\" aria-label=\"Cache manager overview\"><div class=\"sectionhead\"><div><strong>Cache manager</strong><p class=\"sub\" id=\"coHeadline\">Loading&hellip;</p></div><button class=\"quiet\" data-goto=\"cachemgr\">Open tab &rarr;</button></div><div class=\"cm-strip\"><div><span>Kept in memory</span><b id=\"coCached\">&mdash;</b></div><div><span>Answered instantly</span><b id=\"coRate\">&mdash;</b></div><div><span>Memory</span><b id=\"coState\">&mdash;</b></div></div></div>";
 
 const js = `
 (function(){
@@ -140,7 +140,7 @@ function headline(c){
 function overview(c,head){
   var o=document.getElementById("cacheOverview");if(!o)return;
   var cat=c.catalogue,p=c.performance,m=c.memory;
-  $("#coHeadline").textContent=head;$("#coTotal").textContent=num(cat.totalIndexedFiles);
+  $("#coHeadline").textContent=head;
   $("#coCached").textContent=num(cat.cached)+" ("+cat.cachedPercent+"%)";
   $("#coRate").textContent=p.hitRate==null?"—":p.hitRate+"%";
   $("#coState").textContent=({normal:"Healthy",elevated:"Fairly full",pressure:"Tight",critical:"Very tight",unmonitored:"Not measured"})[m.state]||m.state;
