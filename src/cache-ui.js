@@ -23,6 +23,9 @@ const css = `
 .cm-rows>div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid #f0f0f3;font-size:13px}
 .cm-rows>div:last-child{border-bottom:0}
 .cm-rows span{color:#6e6e73}.cm-rows b{font-weight:600;text-align:right}.cm-rows i{font-style:normal;color:#8e8e93;font-size:12px;margin-left:6px}
+.cm-compact>div{padding:3px 0;font-size:12px}
+.cm-sub{display:flex;align-items:center;gap:6px;margin:4px 0 2px;font-size:13px}
+.cm-sub .cm-tag{margin-left:0}
 .cm-legend{margin-top:10px;font-size:13px}
 .cm-legend>div{display:flex;gap:8px;align-items:baseline;padding:4px 0}
 .cm-legend em{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none;transform:translateY(0)}
@@ -89,11 +92,11 @@ const sectionHtml = `
 </details>
 
 <details class="cm-det"><summary>Memory details</summary>
-<div class="sub">Render&#39;s memory limit covers the whole container (Node, SQLite, the Telegram client and stream buffers), not only the JavaScript heap.</div>
-<div class="cm-h"><strong>Process and container</strong><span class="cm-tag cm-measured">measured</span></div>
-<div id="cmMemM" class="cm-rows"></div>
-<div class="cm-h"><strong>Cache memory</strong><span class="cm-tag cm-estimated">estimated</span><span class="sub">from a per-record cost model, not a heap snapshot</span></div>
-<div id="cmMemE" class="cm-rows" style="padding-bottom:10px"></div>
+<div class="cm-cols" style="padding-bottom:8px">
+<div><div class="cm-sub"><strong>Process and container</strong><span class="cm-tag cm-measured">measured</span></div><div id="cmMemM" class="cm-rows cm-compact"></div></div>
+<div><div class="cm-sub"><strong>Cache memory</strong><span class="cm-tag cm-estimated">estimated</span></div><div id="cmMemE" class="cm-rows cm-compact"></div><div class="cm-stack" id="cmBudget" style="height:6px;margin:6px 0 2px"></div><div class="sub" id="cmBudgetLabel" style="font-size:11px"></div></div>
+</div>
+<div class="sub" style="font-size:11px;padding-bottom:10px">Render&#39;s limit covers the whole container, not just the JavaScript heap. Cache figures come from a per-record cost model, not a heap snapshot.</div>
 </details>
 
 <details class="cm-det"><summary>Cache events and evictions</summary>
@@ -155,8 +158,10 @@ function render(c){
   var stt=$("#cmState");stt.textContent=m.state;stt.className="cm-badge cm-"+m.state;
   $("#cmStateNote").textContent=({normal:"Cache may grow within its budget.",elevated:"Cache growth is paused.",pressure:"Evicting low-value cache entries.",critical:"Cache is shrunk to the minimum; background indexing is slowed.",unmonitored:"Memory limit not detected; a conservative fixed budget is used."})[m.state]||"";
   var x=m.measured,e=m.estimated;
-  fill("#cmMemM",[["Process RSS",fb(x.rssBytes)],["Heap used",fb(x.heapUsedBytes),"limit "+fb(x.heapLimitBytes)],["External",fb(x.externalBytes)],["ArrayBuffers",fb(x.arrayBuffersBytes)],["Container working set",fb(x.containerWorkingSetBytes),x.containerScope],["Container limit",fb(x.containerLimitBytes),x.limitSource||"not detected"],["Safe limit",fb(x.safeLimitBytes),(c.safetyPercent||"?")+"% kept free"],["Free before safe limit",fb(x.headroomBytes)]]);
-  fill("#cmMemE",[["Hot tier",fb(e.hotBytes)],["Warm tier",fb(e.warmBytes)],["Remembered queries",fb(e.queryMemoBytes)],["Usage statistics",fb(e.usageStatsBytes)],["Cache total",fb(e.cacheTotalBytes),"budget "+fb(m.budget.allowedBytes)],["Active stream buffers",fb(e.streamBuffersBytes),num(e.activeStreams)+" streams, kept separate"],["Telegram client","in RSS","not measurable alone"]]);
+  fill("#cmMemM",[["Process RSS",fb(x.rssBytes)],["Heap used",fb(x.heapUsedBytes),"limit "+fb(x.heapLimitBytes)],["External",fb(x.externalBytes)],["ArrayBuffers",fb(x.arrayBuffersBytes)],["Container in use",fb(x.containerWorkingSetBytes)],["Container limit",fb(x.containerLimitBytes),x.limitSource||"not detected"],["Safe limit",fb(x.safeLimitBytes),(c.safetyPercent||"?")+"% free"],["Free before limit",fb(x.headroomBytes)]]);
+  fill("#cmMemE",[["Hot tier",fb(e.hotBytes)],["Warm tier",fb(e.warmBytes)],["Remembered queries",fb(e.queryMemoBytes)],["Usage statistics",fb(e.usageStatsBytes)],["Cache total",fb(e.cacheTotalBytes)],["Stream buffers",fb(e.streamBuffersBytes),num(e.activeStreams)+" active, separate"],["Telegram client","in RSS"]]);
+  var used=e.cacheTotalBytes,cap=m.budget.allowedBytes||1,bar=$("#cmBudget");bar.textContent="";bar.appendChild(el("i",{class:used/cap>0.85?"cm-warm":"cm-hot",style:"width:"+Math.min(100,used/cap*100)+"%;background:"+(used/cap>0.85?"#f5a524":"#34a853")}));
+  $("#cmBudgetLabel").textContent="Cache uses "+fb(used)+" of its "+fb(cap)+" budget";
   var s=c.settings;
   if(document.activeElement&&document.activeElement.closest&&!document.activeElement.closest("#cachemgr .formcard")||!CM.filled){
     $("#cmEnabled").value=String(s.enabled);$("#cmEnabled").disabled=Boolean(s.lockedByEnvironment);$("#cmSafety").value=c.safetyPercent;$("#cmMax").value=Math.round(s.maxCacheBytes/1048576);$("#cmHotOk").value=s.hotMinSuccessScore;$("#cmHotScore").value=s.hotMinScore;$("#cmDemote").value=s.hotDemoteRatio;$("#cmPromote").value=s.promotePerSearch;$("#cmHalf").value=s.halfLifeHours;$("#cmRetain").value=s.retentionDays;CM.filled=true;
