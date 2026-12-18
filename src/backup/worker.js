@@ -136,6 +136,7 @@ export class BackupWorker {
         }).id;
       }
       this.db.updateJob(job.job_id, { status: "completed", verification: "verified", completed_at: now, last_error: null, next_retry_at: null, lease_until: null, archive_record_id: archiveId });
+      this.db.kvSet("last_backup_at", now); // cheap pointer so the dashboard never scans the queue for "last successful backup"
     });
     this._sample({ secs: (this.now() - started) / 1000, bytes: job.size, ok: true, at: now });
     this.log.info("backup_verified", { record: describe(job), how });

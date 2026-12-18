@@ -176,14 +176,19 @@ export class TempAddonStore {
   }
 
   summary() {
-    const s = { total: 0, active: 0, expired: 0, exhausted: 0, terminated: 0, bytesUsed: 0, connectedDevices: 0, mode: this.mode };
+    const s = { total: 0, active: 0, expired: 0, exhausted: 0, terminated: 0, bytesUsed: 0, connectedDevices: 0, mode: this.mode, nearestExpiryAt: null, latestCreatedAt: null, latestName: null, monthBytesUsed: null };
     const at = this.now();
     for (const a of this.addons.values()) {
       s.total++;
-      s[this.statusOf(a, at)]++;
+      const st = this.statusOf(a, at);
+      s[st]++;
       s.bytesUsed += a.bytesUsed;
       if (!a.terminatedAt) s.connectedDevices += this.#activeDevices(a, at);
+      // Read-only extras for the Overview card, taken from records already in memory (no new counters).
+      if (st === "active" && (s.nearestExpiryAt === null || a.expiresAt < s.nearestExpiryAt)) s.nearestExpiryAt = a.expiresAt;
+      if (s.latestCreatedAt === null || a.createdAt > s.latestCreatedAt) { s.latestCreatedAt = a.createdAt; s.latestName = a.name; }
     }
+    // monthBytesUsed stays null: only lifetime byte counters are stored, so a monthly figure would have to be invented.
     return s;
   }
 

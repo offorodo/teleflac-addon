@@ -260,7 +260,16 @@ export class BackupService {
     const eta = estimateTransferEta({ remaining: active, samples, now, floodUntil: flood.until || 0, schedule: cfg.archiveChannelId ? cfg : null, paused: cfg.paused });
     const snaps = db.snapshots(30), verified = snaps.filter((s) => s.status === "verified");
     const gate = this.worker.gate();
+    // Last successful backup: a stored pointer written on each completed job. For databases that predate it, look once
+    // (newest completed job) and store the answer, so later status calls never touch the queue table for this.
+    let lastBackupAt = db.kvGet("last_backup_at", null);
+    if (lastBackupAt == null && q.completed > 0) {
+      const r = db.get("SELECT MAX(completed_at) t FROM queue WHERE status='completed'");
+      lastBackupAt = r?.t ? Number(r.t) : null;
+      if (lastBackupAt) db.kvSet("last_backup_at", lastBackupAt);
+    }
     return {
+      lastBackupAt,
       now, configured: Boolean(cfg.archiveChannelId), config: this.publicConfig(), task: this.taskName, gate,
       archive: { totalVariants: a.present, verified: a.verified, missing: a.missing, duplicates: a.duplicates, lastScanAt: scan.completedAt, scanStatus: scan.status, scanPercent: progress.archiveIndexing.percent, scanError: scan.error, unidentifiable: scan.unidentifiable },
       reconciliation: { checked: cmp.checked, matched: cmp.matched, missingIdentified: cmp.missingFound, remaining: Math.max(0, cmp.total - cmp.checked), percent: progress.comparison.percent, status: cmp.status, queuedTotal: cmp.queued, requeued: cmp.requeued, skipped: cmp.skipped },
@@ -273,7 +282,7 @@ export class BackupService {
       eta: { ...eta, floodUntil: floodActive ? flood.until : null, nextWindowAt: open ? null : now + (msUntilOpen(now, cfg) ?? 0), windowOpen: open },
       snapshots: {
         latest: snaps[0] || null, lastSuccessAt: verified[0]?.verified_at || null, lastVerifiedMessage: verified[0]?.message_id || null,
-        recordCount: verified[0]?.archive_count ?? null, retained: verified.length, verification: snaps[0]?.status || "none", recovery: db.kvGet("recovery", { status: "idle" }),
+        recordCount: verified[0]?.archive_count ?? null, retained: verified.length, verification: snaps[0]?.status || "none", history: snaps.slice(0, 10).map((x) => ({ created_at: x.created_at, status: x.status, verified_at: x.verified_at, archive_count: x.archive_count, error: x.error || null })), recovery: db.kvGet("recovery", { status: "idle" }),
       },
       memory: { level: this.memory(), batchSize: this._batch },
       failed: db.failedJobs(20), errors: this.log.recent(15, "error").concat(this.log.recent(15, "warn")).sort((x, y) => y.at - x.at).slice(0, 20),

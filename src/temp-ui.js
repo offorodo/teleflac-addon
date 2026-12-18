@@ -23,6 +23,69 @@ const css = `
 .tmp-url{word-break:break-all;background:#0b121e;color:#d7e8ff;border-radius:12px;padding:12px 14px;font:12px ui-monospace,monospace;margin:10px 0}
 .tmp-warn{background:#fff8e6;border:1px solid #ffe3a3;color:#7a5300;border-radius:14px;padding:12px 14px;font-size:12px;margin:12px 0}
 @media(max-width:700px){.tmp-grid,.tmp-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.ovgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px;align-items:stretch}
+.ovgrid>.card{margin-top:0;height:100%}
+.ovcard{display:flex;flex-direction:column;gap:12px}
+.ovhead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.ovhead strong{font-size:15px}
+.ovpill{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:500;color:#1d1d1f;white-space:nowrap;border:0;background:none;padding:0}
+.ovpill::before{content:"";width:8px;height:8px;border-radius:50%;background:#86868b;flex:none}
+.tone-ok::before{background:#30d158}.tone-run::before{background:#0071e3}.tone-wait::before,.tone-warn::before{background:#ff9f0a}.tone-pause::before{background:#af52de}.tone-bad::before{background:#ff453a}.tone-idle::before{background:#aeaeb2}
+.tone-bad{color:#d70015}
+.ovbig{font-size:34px;font-weight:800;letter-spacing:-.04em;line-height:1.05;overflow-wrap:anywhere}
+.ovbiglabel{font-size:12px;color:#6e6e73}
+.ovstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:10px}
+.ovstat{background:#f5f5f7;border:1px solid #ededf0;border-radius:12px;padding:11px 12px;min-width:0}
+.ovstat b{display:block;font-size:20px;letter-spacing:-.03em;overflow-wrap:anywhere}
+.ovstat span{display:block;font-size:11px;color:#6e6e73;margin-top:2px}
+.ovstat small{display:block;font-size:10px;color:#86868b;margin-top:3px}
+.ovbar{height:10px;background:#e8e8ed;border-radius:99px;overflow:hidden;display:flex}
+.ovbar i{display:block;height:100%;background:linear-gradient(90deg,#6599e6,#b1d5ff);transition:width .3s}
+.ovbar i.seg-active{background:#34c27a}
+.ovbar i.seg-expired{background:repeating-linear-gradient(45deg,#c7c7cc,#c7c7cc 4px,#aeaeb2 4px,#aeaeb2 8px)}
+.ovbar i.seg-revoked{background:#e5484d}
+.ovlegend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:#6e6e73}
+.ovrows{display:grid;gap:0}
+.ovrow{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #ededf0;font-size:12px}
+.ovrow:last-child{border:0}
+.ovrow span{color:#6e6e73}
+.ovrow strong{text-align:right;overflow-wrap:anywhere}
+.ovlinks{margin-top:auto;display:flex;gap:10px;flex-wrap:wrap}
+.ovempty{border:1px dashed #d2d2d7;border-radius:12px;padding:14px;color:#6e6e73;font-size:12px}
+.ovloading{color:#6e6e73;font-size:12px}
+.ovissues{margin:8px 0 0;padding:0;list-style:none;font-size:12px}
+.ovissues li{padding:5px 0;border-top:1px solid #ededf0}
+.ovhealthlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px;margin-top:6px}
+.ovhrow{display:flex;flex-direction:column;gap:2px;padding:12px 0;border-top:1px solid #ededf0}
+#ovHealthCard{margin-bottom:14px}
+.ovhdetail{font-size:12px;color:#6e6e73;padding-left:15px}
+@media(max-width:700px){.ovhealthlist{grid-template-columns:1fr}}
+.ovhelp{font-size:12px;color:#4b627f;background:#f0f6ff;border:1px solid #dceaff;border-radius:10px;padding:10px 12px;margin-top:8px}
+.info{border-radius:99px;width:22px;height:22px;padding:0;line-height:1;font-size:12px;vertical-align:middle;margin-left:6px}
+.bkstage{padding:12px 0;border-bottom:1px solid #ededf0}
+.bkstage:last-child{border:0}
+.bkstagehead{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+.bkstagemeta{font-size:12px;color:#6e6e73;margin-top:6px}
+.bkctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.bkctl>div{background:#f5f5f7;border:1px solid #ededf0;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.bkctl>div[hidden]{display:none}
+.bkctl p{margin:0;font-size:11px;color:#6e6e73}
+.bkexplain{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.bkexplain>div{background:#f5f5f7;border:1px solid #ededf0;border-radius:12px;padding:11px 12px;font-size:12px;color:#4b627f}
+.bkevent{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid #ededf0;font-size:13px}
+.bkevent:last-child{border:0}
+.bkevent .ovpill{align-self:flex-start;min-width:84px}
+.bkevent details{margin-top:4px;font-size:11px;color:#6e6e73}
+.bkdanger{border:1px solid #ffc9c5;background:#fff6f5;border-radius:12px;padding:14px;margin-top:16px}
+.bkadv>summary{cursor:pointer;font-weight:700;list-style:none}
+.bkadv>summary::before{content:"▸ ";color:#0071e3}
+.bkadv[open]>summary::before{content:"▾ "}
+.field-bad{border-color:#e5484d!important}
+.fielderr{color:#c9342b;font-size:11px;min-height:16px}
+.srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+@media(max-width:900px){.ovgrid{grid-template-columns:1fr}.bkexplain{grid-template-columns:1fr}}
+@media(max-width:600px){.ovbig{font-size:28px}}
 `;
 
 const capacityHtml = `
@@ -31,6 +94,16 @@ const capacityHtml = `
 <div class="track"><div id="capBar" class="bar"></div></div>
 <div class="toolbar"><label class="label" style="margin:0;align-self:center" for="capSafety">Safety margin</label><input id="capSafety" class="input budget" type="number" min="5" max="50" step="1"><span class="sub" style="align-self:center">% of the RAM limit kept free</span><button id="capSave">Save margin</button></div>
 <div id="capNote" class="note"></div></div>`;
+
+
+const overviewHtml = `
+<div class="card panel ovcard" id="tmpOverview" aria-label="Temporary addons overview"><div class="ovhead"><div><strong>Temporary addons</strong><p class="sub">Guest links with their own expiry and bandwidth allowance</p></div><span id="tmpOvStatus" class="ovpill tone-idle">Loading…</span></div>
+<div><div class="ovbig" id="tmpOvActive">—</div><div class="ovbiglabel">Active now</div></div>
+<div class="ovstats"><div class="ovstat"><b id="tmpOvTotal">—</b><span>Generated</span><small>all time</small></div><div class="ovstat"><b id="tmpOvExpired">—</b><span>Expired</span><small id="tmpOvExpiredNote">ended or used up</small></div><div class="ovstat"><b id="tmpOvRevoked">—</b><span>Revoked</span><small>terminated by you</small></div><div class="ovstat"><b id="tmpOvBytes">—</b><span>Bandwidth used</span><small id="tmpOvBytesNote">all time</small></div></div>
+<div><div class="ovbar" id="tmpOvBar" role="img" aria-label="Active, expired and revoked addons"></div><div class="ovlegend" id="tmpOvLegend"></div></div>
+<div class="ovrows"><div class="ovrow"><span>This month</span><strong id="tmpOvMonth">—</strong></div><div class="ovrow"><span>Newest addon</span><strong id="tmpOvLatest">—</strong></div><div class="ovrow"><span>Next expiry</span><strong id="tmpOvNext">—</strong></div></div>
+<div id="tmpOvNote" class="ovempty" hidden></div>
+<div class="ovlinks"><button class="quiet" data-goto="temporary">Manage Temporary Addons →</button></div></div>`;
 
 const sectionHtml = `
 <section id="temporary" class="view"><div class="sectionhead"><div><strong>Temporary addons</strong><p class="sub">Separate, revocable addon links for guests. Each has its own token, expiry, bandwidth allowance and device limit. Your main addon link is never shared.</p></div><button id="tmpGen" class="primary">+ Generate Temporary Addon</button></div>
@@ -59,6 +132,31 @@ function stat(label,value,sub){return el("div",{class:"tmp-stat"},[el("b",{text:
 function pct(a){return a.bandwidth.limit?Math.min(100,a.bandwidth.used/a.bandwidth.limit*100):0}
 function bar(a){return el("div",{class:"tmp-mini"},[el("i",{class:pct(a)>=90?"hot":"",style:"width:"+pct(a)+"%"})])}
 function copy(text,btn){var done=function(){var t=btn.textContent;btn.textContent="Copied";setTimeout(function(){btn.textContent=t},1500)};if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(done,function(){window.prompt("Copy this URL",text)});else window.prompt("Copy this URL",text)}
+
+
+/* ---- Overview card: one small read-only request; no Telegram or index work ---- */
+function ago(ms){var d=ms-Date.now();var a=Math.abs(d),m=Math.round(a/60000);var t=m<1?"under a minute":m<90?m+" min":m<2880?Math.round(m/60)+" h":Math.round(m/1440)+" days";return d>=0?"in "+t:t+" ago"}
+async function loadTempOverview(){
+  var set=function(id,v){var n=$(id);if(n)n.textContent=v};
+  try{
+    var d=await api("temporary/summary"),s=d.summary||{};
+    var pill=$("#tmpOvStatus"),note=$("#tmpOvNote");
+    if(!d.ready){ovPill(pill,"wait","Starting");note.hidden=false;note.textContent="Temporary addon storage is still loading from Telegram. Numbers will appear in a moment.";ovHealth("temp","wait","Temporary addons starting","Temporary addon storage is still loading.");return}
+    var ended=s.expired+s.exhausted,soon=s.nearestExpiryAt&&s.nearestExpiryAt-Date.now()<86400000;
+    set("#tmpOvActive",num(s.active));set("#tmpOvTotal",num(s.total));set("#tmpOvExpired",num(ended));set("#tmpOvExpiredNote",s.exhausted?num(s.exhausted)+" used up their allowance":"past their expiry time");set("#tmpOvRevoked",num(s.terminated));
+    set("#tmpOvBytes",fmt(s.bytesUsed));set("#tmpOvBytesNote",d.mode==="measured"?"all time · measured":"all time · estimated");
+    set("#tmpOvMonth","Not tracked yet");set("#tmpOvLatest",s.latestCreatedAt?s.latestName+" · "+ago(s.latestCreatedAt):"None yet");
+    set("#tmpOvNext",s.nearestExpiryAt?when(s.nearestExpiryAt)+" ("+ago(s.nearestExpiryAt)+")":"No active addon");
+    var bar=$("#tmpOvBar");bar.textContent="";var tot=Math.max(1,s.total);
+    [["seg-active",s.active],["seg-expired",ended],["seg-revoked",s.terminated]].forEach(function(x){if(x[1])bar.appendChild(el("i",{class:x[0],style:"width:"+(x[1]/tot*100)+"%"}))});
+    var lg=$("#tmpOvLegend");lg.textContent="";[["Active",s.active],["Expired",ended],["Revoked",s.terminated]].forEach(function(x){lg.appendChild(el("span",{text:x[0]+": "+num(x[1])}))});
+    if(!s.total){ovPill(pill,"idle","None created");note.hidden=false;note.textContent="No temporary addons yet. Open Manage Temporary Addons and choose Generate to create a guest link.";ovHealth("temp","ok","No temporary addons","")}
+    else if(!s.active){ovPill(pill,"idle","None active");note.hidden=true;ovHealth("temp","ok","No active temporary addons","")}
+    else if(soon){ovPill(pill,"warn","Expiring soon");note.hidden=true;ovHealth("temp","warn",num(s.active)+" active, one expires within 24 hours","The next temporary addon expires "+ago(s.nearestExpiryAt)+".")}
+    else{ovPill(pill,"ok",num(s.active)+" active");note.hidden=true;ovHealth("temp","ok",num(s.active)+" temporary addons active","")}
+  }catch(e){ovPill($("#tmpOvStatus"),"warn","Unavailable");var n=$("#tmpOvNote");n.hidden=false;n.textContent="Could not load temporary addons: "+e.message;ovHealth("temp","warn","Temporary addons unavailable","Could not load temporary addons: "+e.message)}
+}
+loadTempOverview();
 
 /* ---- indexing capacity ---- */
 async function loadCapacity(){
@@ -157,9 +255,10 @@ $("#tmpCreate").onclick=async function(){
     TA.urls[r.addon.id]=r.manifestUrl;showResult(r,"Created");$("#tmpFormCard").hidden=true;$("#tmpName").value="";await loadTemp();
   }catch(e){st.textContent=e.message}finally{btn.disabled=false}
 };
-document.querySelector(".tabs").addEventListener("click",function(e){var b=e.target.closest("button[data-tab]");if(!b)return;if(b.dataset.tab==="temporary")loadTemp();if(b.dataset.tab==="sources")loadCapacity()});
+document.querySelector(".tabs").addEventListener("click",function(e){var b=e.target.closest("button[data-tab]");if(!b)return;if(b.dataset.tab==="overview"||b.dataset.tab==="temporary")loadTempOverview();if(b.dataset.tab==="temporary")loadTemp();if(b.dataset.tab==="sources")loadCapacity()});
+setInterval(function(){if(!document.hidden)loadTempOverview()},30000);
 setInterval(function(){if(document.hidden)return;var v=document.getElementById("temporary");if(v&&v.classList.contains("active"))loadTemp();var s=document.getElementById("sources");if(s&&s.classList.contains("active"))loadCapacity()},15000);
 })();
 `;
 
-export const TEMP_UI = { css, capacityHtml, sectionHtml, js, tabButton: '<button class="tab" data-tab="temporary">Temporary addons</button>' };
+export const TEMP_UI = { css, capacityHtml, overviewHtml, sectionHtml, js, tabButton: '<button class="tab" data-tab="temporary">Temporary addons</button>' };
