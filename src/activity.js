@@ -34,6 +34,8 @@ function cleanDetails(details) {
   for (const [k, v] of Object.entries(details || {})) {
     if (v === undefined || v === null || typeof v === "function") continue;
     if (SECRET_KEY.test(k)) { out[k] = "[hidden]"; continue; }
+    if (k === "stack" || k === "stackTrace") continue; // stack traces never enter the log
+    if (v instanceof Error) { out[k] = scrub(v.message || v.name); continue; }
     if (Array.isArray(v)) { out[k] = v.length > 5 ? `${v.length} items` : scrub(JSON.stringify(v)); continue; }
     out[k] = typeof v === "object" ? scrub(JSON.stringify(v)) : typeof v === "string" ? scrub(v) : v;
   }
@@ -276,7 +278,8 @@ export function describe(source, event, d = {}, isError = false) {
       resolves: event === "backup_verified" ? "backup-backup_failed" : event === "snapshot_verified" ? "backup-snapshot_failed" : undefined,
     };
   } else if (source === "cache") {
-    const [title, sev] = CACHE[event] || [event.replace(/_/g, " "), "info"];
+    const [title, cacheSev] = CACHE[event] || [event.replace(/_/g, " "), "info"];
+    const sev = d.error && (cacheSev === "info" || cacheSev === "success") ? "warn" : cacheSev; // an event that carries an error is at least a warning
     const st = d.state;
     const pressure = event === "memory_pressure";
     r = {
@@ -298,7 +301,8 @@ export function describe(source, event, d = {}, isError = false) {
     }
   }
   if (r.quiet) return null;
-  const severity = isError && r.sev === "info" ? "error" : r.sev;
+  // A reported error is never shown as fine. Backup and cache events have no per-event judgement, so for them it is always an error.
+  const severity = isError && (source === "backup" || source === "cache" || r.sev === "info" || r.sev === "success") ? "error" : r.sev;
   let message = "";
   try { message = String(r.msg(d) || "").trim(); } catch { message = ""; }
   const ex = errorText ? explainError(errorText) : null;
@@ -328,6 +332,7 @@ export class ActivityLog {
     this.processes = new Map(); this.active = new Map(); this.open = new Map(); // recovery key -> event id of the open problem
     this.lastPersist = 0; this.dirty = false; this.loaded = false;
     this.lastGroup = new Map(); // fingerprint -> event
+    this.lastPrune = 0;
     this.totals = { recorded: 0, grouped: 0, dropped: 0 };
   }
 
@@ -349,10 +354,12 @@ export class ActivityLog {
     const ts = Number(details.at) > 0 ? Number(details.at) : this.now();
     const clean = cleanDetails(details);
     const message = scrub(d.message || "");
-    const fingerprint = `${d.service}|${d.group ? event : event + "|" + message}`;
+    const fingerprint = `${d.service}|${d.severity}|${d.group ? event : event + "|" + message}`; // never merge events of different severity
     const prev = this.lastGroup.get(fingerprint);
     if (prev && ts - prev.lastTs < LIMITS.groupMs && this.byId.get(prev.id) === prev && !d.key) {
       prev.count++; prev.lastTs = ts; prev.rev = ++this.rev; prev.details = clean; if (d.group) prev.message = message;
+      const p = prev.processId && this.processes.get(prev.processId);
+      if (p && p.status === "running") { p.lastTs = ts; p.rev = this.rev; }
       this.totals.grouped++; this.dirty = true;
       return prev;
     }
@@ -361,6 +368,8 @@ export class ActivityLog {
       status: d.severity === "error" ? "failed" : d.severity === "warn" ? "warn" : "info", title: d.title, message, action: d.action || null,
       recovery: d.recovery || "none", processId: null, durationMs: d.durationMs, count: 1, details: clean,
     };
+    if (d.key) e.key = d.key;
+    if (d.group) e.group = true;
     if (d.severity === "success") e.status = "done";
     this.#process(e, d);
     if (d.key && IMPORTANT(e)) { const old = this.open.get(d.key); if (!old) this.open.set(d.key, e.id); }
@@ -402,7 +411,9 @@ export class ActivityLog {
 
   #prune() {
     const t = this.now();
-    if (this.events.length <= this.max && this.events.length % 50 !== 0) return;
+    // Age pruning runs on the first add after each minute (cheap: the log is capped); the count cap is enforced on every add.
+    if (this.events.length <= this.max && t - this.lastPrune < MIN) return;
+    this.lastPrune = t;
     const keep = [];
     for (const e of this.events) {
       const age = t - e.lastTs;
@@ -458,7 +469,12 @@ export class ActivityLog {
     if (!this.file || this.loaded) return; this.loaded = true;
     try {
       const j = JSON.parse(fs.readFileSync(this.file, "utf8"));
-      for (const e of j.events || []) { if (!e || !e.id) continue; e.rev = ++this.rev; this.events.push(e); this.byId.set(e.id, e); this.nextId = Math.max(this.nextId, e.id + 1); }
+      for (const e of (j.events || []).slice(-this.max)) {
+        if (!e || !e.id || this.byId.has(e.id)) continue;
+        e.message = scrub(e.message || ""); e.rev = ++this.rev; this.events.push(e); this.byId.set(e.id, e); this.nextId = Math.max(this.nextId, e.id + 1);
+        if (e.key && IMPORTANT(e) && e.recovery !== "recovered") this.open.set(e.key, e.id); // still-open problem: a later recovery event can resolve it
+        this.lastGroup.set(`${e.service}|${e.severity}|${e.group ? e.event : e.event + "|" + e.message}`, e);
+      }
       for (const p of j.processes || []) { if (!p.runId) continue; if (p.status === "running") { p.status = "warn"; p.endedAt = p.lastTs; p.error = "Interrupted by a restart"; } this.processes.set(p.runId, p); }
     } catch { /* first run, or an unreadable file: start clean */ }
   }

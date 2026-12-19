@@ -63,7 +63,7 @@ const css = `
 `;
 
 const sectionHtml = `
-<section id="cachemgr" class="view"><div class="sectionhead"><div><strong>Cache manager</strong><p class="sub" id="cmLabel">Loading…</p></div><button id="cmRefresh" class="quiet">&#8635; Refresh</button></div>
+<section id="cachemgr" class="view"><div class="sectionhead"><div><strong>Cache manager</strong><p class="sub" id="cmLabel">Loading…</p></div><div class="toolbar"><button id="cmToggle" class="quiet" aria-pressed="true" disabled>Cache manager: &#8212;</button><button type="button" class="info" aria-label="More information" aria-expanded="false" data-info="What it does: keeps the songs you search and play most in memory (Hot and Warm) so searches and stream links skip the saved index. ON: a memory lookup takes about 0.1 ms versus about 3 ms from the index (measured on a 200,000-song test library; your live numbers are under Details, Speed and activity). It uses a little RAM and shrinks by itself when memory is tight. OFF: every search reads the saved index directly and Hot and Warm memory is cleared. Nothing is lost, and songs, backups and snapshots are untouched. Delivery time: the gain is a few milliseconds per search. Audio start is mostly decided by Telegram and Deplexo, so expect no change you can hear; this was not measured end to end.">i</button><button id="cmRefresh" class="quiet">&#8635; Refresh</button></div></div>
 
 <div class="cm-hero">
 <div id="cmHeadline" class="cm-head">Loading…</div>
@@ -172,6 +172,7 @@ function overview(c,head){
 function render(c){
   var cat=c.catalogue,p=c.performance,m=c.memory;
   $("#cmLabel").textContent=(c.enabled?"Automatic cache management is on":"Automatic cache management is off")+" · index store: "+c.store+(c.indexFeatures&&c.indexFeatures.fts?" with full-text index":" (no full-text index)");
+  syncToggle(c);
   var head=headline(c);$("#cmHeadline").textContent=head;
   fill("#cmKey",[["Songs indexed",num(cat.totalIndexedFiles),"whole library"],["Kept in memory",num(cat.cached),cat.cachedPercent+"% of library"],["Answered instantly",p.hitRate==null?"—":p.hitRate+"%","of searches"],["Typical search",ms(typical(p)),"median"]]);
   $("#cmTHot").textContent=num(cat.hot);$("#cmTWarm").textContent=num(cat.warm);$("#cmTCold").textContent=num(cat.cold);
@@ -209,6 +210,14 @@ async function loadCache(){
   catch(e){$("#cmLabel").textContent="Cache manager unavailable: "+e.message}finally{CM.busy=false}
 }
 $("#cmRefresh").onclick=loadCache;
+function syncToggle(c){var t=$("#cmToggle");if(!t)return;var locked=Boolean(c.settings&&c.settings.lockedByEnvironment);t.textContent="Cache manager: "+(c.enabled?"ON":"OFF");t.setAttribute("aria-pressed",c.enabled?"true":"false");t.disabled=locked;t.title=locked?"Turned off by the CACHE_MANAGER environment setting. Change it in Render to turn it on.":"";CM.enabled=Boolean(c.enabled)}
+$("#cmToggle").onclick=async function(){
+  var t=this,turnOn=!CM.enabled;
+  if(!turnOn&&!window.confirm("Turn the cache manager off? Hot and Warm memory is cleared and every search reads the saved index directly. The song index, backups and snapshots are not affected."))return;
+  t.disabled=true;say(turnOn?"Turning on…":"Turning off…");
+  try{await jpost("cache/settings",{enabled:turnOn});CM.filled=false;say("Cache manager is now "+(turnOn?"on.":"off."));await loadCache()}
+  catch(e){say(e.message);t.disabled=false}
+};
 $("#cmType").onchange=loadEvents;
 function say(t){$("#cmStatus").textContent=t}
 $("#cmSave").onclick=async function(){
