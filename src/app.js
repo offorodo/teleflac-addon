@@ -216,7 +216,7 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
     for (const line of result.lines) {
       const raw = typeof line === "string" ? line : String(line?.message ?? line?.text ?? line?.log ?? JSON.stringify(line));
       if (!raw.trim()) continue;
-      const level = String(line?.level ?? line?.severity ?? (/\\b(error|fatal|panic)\\b/i.test(raw) ? "error" : /\\b(warn|warning)\\b/i.test(raw) ? "warn" : "info")).toLowerCase();
+      const level = String(line?.level ?? line?.severity ?? (/\b(error|fatal|panic)\b/i.test(raw) ? "error" : /\b(warn|warning)\b/i.test(raw) ? "warn" : "info")).toLowerCase();
       const severity = /error|fatal|panic/.test(level) ? "error" : /warn/.test(level) ? "warn" : "info";
       const timeValue = typeof line === "object" ? (line.timestamp ?? line.ts ?? line.time) : null;
       const parsedTime = timeValue ? (typeof timeValue === "number" ? (timeValue < 1e12 ? timeValue * 1000 : timeValue) : Date.parse(timeValue)) : 0;
@@ -1128,7 +1128,8 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
       } catch (e) { res.status(400).json({ error: e.message }); }
     });
     // ---- backup & recovery (separate index; see src/backup) ----
-    app.get("/:secret/admin/activity", guard, async (req, res) => {\n      try { await importDeplexoRuntimeLogs(); } catch { /* external log polling must never break the manager API */ }
+    app.get("/:secret/admin/activity", guard, async (req, res) => {
+      try { await importDeplexoRuntimeLogs(); } catch { /* external log polling must never break the manager API */ }
       const limit = Math.max(1, Math.min(400, Number.parseInt(req.query.limit, 10) || 150));
       const service = String(req.query.service || "");
       const severity = String(req.query.severity || "");
@@ -1437,7 +1438,7 @@ function readableDeplexoLine(raw){
  value=value.replace(/^\\[?(BUILD|RUNTIME)\\]?\\s*[:|·-]?\\s*/i,(_,kind)=>kind.toUpperCase()+" · ");
  const match=value.match(/^(\\d{4}-\\d\\d-\\d\\d[T ][^ ]+)\\s+(?:\\[?([A-Z]+)\\]?\\s+)?(.*)$/);
  if(match){const d=new Date(match[1]);const stamp=Number.isNaN(d.getTime())?match[1]:d.toLocaleTimeString();return [stamp,match[2]||"INFO",match[3]].join(" · ")}
- return value.replace(/\\b(error|fatal|failed)\\b/ig,"⚠ $1").replace(/\\b(warn|warning)\\b/ig,"⚡ $1");
+ return value.replace(/\b(error|fatal|failed)\b/ig,"⚠ $1").replace(/\b(warn|warning)\b/ig,"⚡ $1");
 }
 function panelLogs(panel,statusId,metaId,logsId){
 const status=$(statusId),meta=$(metaId),logs=$(logsId),latest=panel?.latest||{};
