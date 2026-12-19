@@ -591,6 +591,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
         ({ rows, nextCursor } = await source.searchPage(q, { limit: lim > 0 ? lim : undefined, cursor }));
         if (!rows.length && !cursor) rows = await source.search(q, { skipLocal: true }); // live-Telegram fallback only: the local index was just searched
       } else rows = await source.search(q);
+      if (!delivery) source.prewarm?.(rows); // streaming is served from here: have the top results ready to play
       log(rows.length ? "search_found" : "search_not_found", { query: q, count: rows.length, tracks: rows.map(r => ({ id: r.id, title: r.title, artist: r.artist, size: r.size })) });
       res.set("Cache-Control", "no-store").json({
         tracks: rows.map((r) => {

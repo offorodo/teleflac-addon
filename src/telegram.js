@@ -301,6 +301,8 @@ export class TelegramSource {
     this.msgCache = new Map(); // id -> {msg, at}
     this.liveCache = new Map(); // normalized query -> {ids, at}
     this.chunkCache = new Map(); // "<id>:<offset>" -> {promise, at}
+    this.msgInflight = new Map(); // id -> promise: one message lookup per track at a time
+    this.lastPrewarm = 0;
     this.ready = false;
     this.indexedOnce = false; // true after the first full index pass, so the song count is trustworthy
     this.readyPromise = new Promise((r) => (this._resolveReady = r));
@@ -1223,6 +1225,7 @@ export class TelegramSource {
     const [msg] = await this.client.getMessages(entity, { ids: [Number(m[2])] });
     const rec = this.toRecord(msg, m[1]);
     if (rec) this.addRecord(rec);
+    if (rec && msg?.media) setBounded(this.msgCache, rec.id, { msg, at: Date.now() }, MSG_CACHE_MAX); // playback needs this same message next
     logEvent(rec ? "track_record_resolved" : "track_record_not_found", { trackId: id });
     // An old link to a removed duplicate is answered with the copy that was kept.
     return rec && this.keptCopy(rec);
@@ -1250,21 +1253,44 @@ export class TelegramSource {
     }
   }
 
-  /** Fresh message each time: file references expire. Cached 10 min. */
+  /** Fresh message each time: file references expire. Cached 10 min; concurrent lookups for one track share a request. */
   async message(rec) {
     const c = this.msgCache.get(rec.id);
     if (c && Date.now() - c.at < 600_000) return c.msg;
-    let msg;
-    try {
-      [msg] = await this.client.getMessages(this.peers.get(rec.peerId), { ids: [rec.msgId] });
-      if (!msg?.media) throw new Error("Telegram message no longer contains audio");
-    } catch (e) {
-      logEvent("stream_message_failed", { title: rec.title, error: e.message }, true);
-      throw e;
+    const open = this.msgInflight.get(rec.id);
+    if (open) return open;
+    const run = (async () => {
+      let msg;
+      try {
+        [msg] = await this.client.getMessages(this.peers.get(rec.peerId), { ids: [rec.msgId] });
+        if (!msg?.media) throw new Error("Telegram message no longer contains audio");
+      } catch (e) {
+        logEvent("stream_message_failed", { title: rec.title, error: e.message }, true);
+        throw e;
+      }
+      logEvent("stream_message_loaded", { title: rec.title, size: rec.size });
+      setBounded(this.msgCache, rec.id, { msg, at: Date.now() }, MSG_CACHE_MAX);
+      return msg;
+    })().finally(() => this.msgInflight.delete(rec.id));
+    this.msgInflight.set(rec.id, run);
+    return run;
+  }
+
+  /**
+   * Cold start: right after a search, load the Telegram message (and open the data-centre connection) for the top
+   * results in the background, so tapping one starts with a single Telegram round trip. Bounded: top 3, at most one
+   * batch every 1.5 s, nothing already cached, failures ignored.
+   */
+  prewarm(rows, limit = 3) {
+    if (!this.ready || !Array.isArray(rows)) return;
+    const now = Date.now();
+    if (now - this.lastPrewarm < 1500) return;
+    this.lastPrewarm = now;
+    for (const rec of rows.slice(0, limit)) {
+      const c = this.msgCache.get(rec.id);
+      if (!rec.peerId || (c && now - c.at < 300_000)) continue;
+      this.message(rec).then((msg) => { this.client.getSender(utils.getFileInfo(msg.media).dcId).catch(() => {}); }).catch(() => {});
     }
-    logEvent("stream_message_loaded", { title: rec.title, size: rec.size });
-    setBounded(this.msgCache, rec.id, { msg, at: Date.now() }, MSG_CACHE_MAX);
-    return msg;
   }
 
   /**
