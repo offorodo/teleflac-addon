@@ -87,6 +87,8 @@ function gateText(g){if(!g)return "Ready to transfer";var m={not_configured:"Arc
 /* One place decides the overall state, so the Overview card and this tab can never disagree. */
 function bkState(st){
   var a=st.archive||{},act=st.activity||{},gate=st.gate||{},snap=st.snapshots||{},rec=snap.recovery||{};
+  if(st.initializationError)return {tone:"bad",label:"Startup issue",why:"Backup data is available, but startup did not finish: "+st.initializationError};
+  if(st.initializing)return {tone:"run",label:"Connecting",why:"Backup data is loading while TeleFLAC connects to Telegram. Existing backup counts and progress remain available."};
   if(!st.configured)return {tone:"warn",label:"Needs attention",why:"Backup is not set up yet. Add the archive channel in Automatic backup settings below."};
   if(gate.state==="paused")return {tone:"pause",label:"Paused",why:"Backups are paused. Press Resume backup when you want copying to continue."};
   if(gate.state==="blocked")return {tone:"bad",label:"Needs attention",why:"Telegram refused a transfer ("+(gate.reason||"unknown reason")+"). Check the archive channel and the account's permission to post there."};
