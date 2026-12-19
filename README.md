@@ -1,4 +1,4 @@
-![TeleFLAC dashboard](docs/screenshots/overview-.png)
+![TeleFLAC dashboard](docs/screenshots/newoverview-.png)
 
 # TeleFLAC – Telegram Music Add-on for BitChord
 
