@@ -12,6 +12,7 @@ import { CACHE_UI } from "./cache-ui.js";
 import { BACKUP_UI } from "./backup/ui.js";
 import { mountBackupRoutes } from "./backup/routes.js";
 import { activity, recordActivity as addActivityEvent } from "./activity.js";
+import { createDeplexoRuntimeLogPoller } from "./deplexo-logs.js";
 
 const TEMP_TAG = "teleflac-temp-v1"; // Saved Messages document holding temporary addon state
 const TEMP_LINK_CEILING_SECONDS = Number(process.env.TEMP_STREAM_TTL) >= 60 ? Number(process.env.TEMP_STREAM_TTL) : 3600;
@@ -198,6 +199,30 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
   });
   const renderConfigured = { configured: Boolean(renderApiConfig.token), notConfigured: "Set RENDER_API_KEY in Render environment variables" };
   const deplexoConfigured = { configured: Boolean(deplexoApi?.token && deplexoApi?.appId), notConfigured: "Set DEPLEXO_TOKEN and DEPLEXO_APP_ID in Render environment variables" };
+  const deplexoRuntimeLogs = createDeplexoRuntimeLogPoller({ token: deplexoApi?.token, appId: deplexoApi?.appId, fetchImpl: providerFetch });
+  let deplexoLogsUnavailable = false;
+  const importDeplexoRuntimeLogs = async () => {
+    const result = await deplexoRuntimeLogs.poll();
+    if (!result.configured || result.skipped) return;
+    if (!result.available) {
+      if (!deplexoLogsUnavailable) activity.addRaw({ service: "deplexo", category: "system", severity: "warn", title: "Deplexo runtime logs unavailable", message: result.status === 403 ? "The Deplexo API key needs the logs:read permission." : result.error || "The Deplexo runtime log stream could not be read.", action: "Check DEPLEXO_TOKEN, DEPLEXO_APP_ID and the Deplexo API key scopes.", recovery: "attention", event: "deplexo_runtime_logs_unavailable" });
+      deplexoLogsUnavailable = true;
+      return;
+    }
+    if (deplexoLogsUnavailable) {
+      activity.addRaw({ service: "deplexo", category: "system", severity: "success", title: "Deplexo runtime logs restored", message: "The Deplexo runtime log stream is responding again.", event: "deplexo_runtime_logs_restored" });
+      deplexoLogsUnavailable = false;
+    }
+    for (const line of result.lines) {
+      const raw = typeof line === "string" ? line : String(line?.message ?? line?.text ?? line?.log ?? JSON.stringify(line));
+      if (!raw.trim()) continue;
+      const level = String(line?.level ?? line?.severity ?? (/\\b(error|fatal|panic)\\b/i.test(raw) ? "error" : /\\b(warn|warning)\\b/i.test(raw) ? "warn" : "info")).toLowerCase();
+      const severity = /error|fatal|panic/.test(level) ? "error" : /warn/.test(level) ? "warn" : "info";
+      const timeValue = typeof line === "object" ? (line.timestamp ?? line.ts ?? line.time) : null;
+      const parsedTime = timeValue ? (typeof timeValue === "number" ? (timeValue < 1e12 ? timeValue * 1000 : timeValue) : Date.parse(timeValue)) : 0;
+      activity.addRaw({ service: "deplexo", category: "system", severity, title: `Deplexo runtime · ${severity.toUpperCase()}`, message: raw, event: "deplexo_runtime_log", details: { line: raw, level, at: Number.isFinite(parsedTime) && parsedTime > 0 ? parsedTime : undefined } });
+    }
+  };
   const syncs = {
     render: {
       bandwidth: createSync({ name: "render.bandwidth", ...renderConfigured, fetchFn: renderFetchers.bandwidth }),
@@ -1103,7 +1128,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
       } catch (e) { res.status(400).json({ error: e.message }); }
     });
     // ---- backup & recovery (separate index; see src/backup) ----
-    app.get("/:secret/admin/activity", guard, (req, res) => {
+    app.get("/:secret/admin/activity", guard, async (req, res) => {\n      try { await importDeplexoRuntimeLogs(); } catch { /* external log polling must never break the manager API */ }
       const limit = Math.max(1, Math.min(400, Number.parseInt(req.query.limit, 10) || 150));
       const service = String(req.query.service || "");
       const severity = String(req.query.severity || "");
