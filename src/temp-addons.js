@@ -207,7 +207,7 @@ export class TempAddonStore {
     const cleanName = String(name ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
     if (!cleanName || cleanName.length > LIMITS.nameMax) throw new TempAddonError("bad_name", `Name is required (max ${LIMITS.nameMax} characters)`);
     const at = this.now();
-    if (!["bitchord", "mochy", "lastwave", "eclipse"].includes(service)) throw new TempAddonError("bad_service", "Service must be BitChord, Mochy, LastWave or Eclipse");
+    if (!["bitchord", "mochy", "lastwave", "eclipse", "revera"].includes(service)) throw new TempAddonError("bad_service", "Service must be BitChord, Mochy, LastWave, Eclipse or Revera");
     if (!["limited", "full"].includes(resourceMode)) throw new TempAddonError("bad_resource_mode", "Resource mode must be limited or full");
     const permanent = noExpiry === true;
     const exp = permanent ? null : (typeof expiresAt === "number" ? expiresAt : Date.parse(expiresAt));
