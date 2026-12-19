@@ -81,11 +81,12 @@ app.listen(port, () => {
   console.log(`[HTTP Ready] Listening on port ${port}${openAccess ? " · open access" : ""}`);
   app.locals.warmTelemetry?.().catch((e) => console.error("[Telemetry] startup sync failed", e.message));
 });
-source.start().then(() => {
+const sourceStartup = source.start();
+startBackup({ source, app, ready: sourceStartup }).catch((e) => console.error("[Backup] could not start; the addon is unaffected:", e.message));
+sourceStartup.then(() => {
   recordActivity("render", "startup_ready", { channels: source.listChannels?.().length || 0, songs: source.size || 0 });
   console.log("[Addon Ready] Telegram music source initialized");
   app.locals.initTempAddons();
-  startBackup({ source, app }).catch((e) => console.error("[Backup] could not start; the addon is unaffected:", e.message));
   const host = publicUrl || "https://<your-service>.onrender.com";
   console.log(`[Addon] BitChord manifest: ${host}${openAccess ? "" : "/<ADDON_SECRET>"}/manifest.json`);
 }).catch((e) => { recordActivity("render", "startup_failed", { error: e.message }, true); activity.persist(true); console.error("[Startup Failed]", e.message); process.exit(1); });

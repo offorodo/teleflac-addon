@@ -53,7 +53,18 @@ test("status endpoint returns every dashboard section and no secrets", async () 
   await h.close();
 });
 
-test("503 while Telegram is still connecting", async () => {
+test("backup status remains readable and includes persisted values during Telegram startup", async () => {
+  const h = await boot();
+  h.svc.initializing = true;
+  const r = await h.call("status");
+  assert.equal(r.status, 200);
+  const s = await r.json();
+  assert.equal(s.initializing, true);
+  assert.ok(s.archive && s.activity && s.progress && s.snapshots, "persisted backup metrics remain available");
+  await h.close();
+});
+
+test("503 when no backup service has been constructed", async () => {
   const h = await boot(false);
   assert.equal((await h.call("status")).status, 503);
   await h.close();

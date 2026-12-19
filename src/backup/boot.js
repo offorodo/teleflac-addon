@@ -16,7 +16,7 @@ export function monitorPlayback(source) {
   return m;
 }
 
-export async function startBackup({ source, app }) {
+export async function startBackup({ source, app, ready = Promise.resolve() }) {
   if (/^(1|true|yes)$/i.test(process.env.BACKUP_DISABLED || "")) { console.log("[Backup] Disabled by BACKUP_DISABLED"); return null; }
   const dir = source.cfg.dataDir;
   const playback = monitorPlayback(source);
@@ -27,9 +27,19 @@ export async function startBackup({ source, app }) {
     persistConfig: (cfg) => source.saveStateDoc(CONFIG_STATE_TAG, JSON.stringify(cfg)),
     loadConfig: async () => { const t = await source.loadStateDoc(CONFIG_STATE_TAG); return t ? JSON.parse(t) : null; },
   });
-  await service.init();
-  service.start();
-  app.locals.backup = service;
-  console.log(`[Backup] Ready · ${service.cfg.archiveChannelId ? "archive channel configured" : "open the Backup & recovery tab to set an archive channel"}`);
-  return service;
+  service.initializing = true;
+  service.initializationError = null;
+  app.locals.backup = service; // Status is readable while Telegram connects and Saved Messages recovery runs.
+  try {
+    await ready;
+    await service.init();
+    service.start();
+    service.initializing = false;
+    console.log(`[Backup] Ready · ${service.cfg.archiveChannelId ? "archive channel configured" : "open the Backup & recovery tab to set an archive channel"}`);
+    return service;
+  } catch (error) {
+    service.initializing = false;
+    service.initializationError = error?.message || String(error);
+    throw error;
+  }
 }
