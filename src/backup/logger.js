@@ -1,3 +1,4 @@
+import { recordActivity } from "../activity.js";
 // Backup logging: one readable line per event, secrets redacted, and a bounded in-memory ring for the dashboard.
 const SECRET_KEY = /session|api_?hash|api_?id|secret|token|password|passwd|authorization/i;
 const LONG_B64 = /\b[A-Za-z0-9+/_-]{180,}={0,2}\b/g; // StringSession-like blobs
@@ -33,6 +34,7 @@ export class BackupLog {
     const fields = Object.entries(clean).map(([k, v]) => (k === "message" ? String(v) : `${k} ${v}`)).join(" · ");
     if (this.print) (level === "error" ? console.error : console.log)(`[Backup ${event.replace(/_/g, " ")}]${fields ? " · " + fields : ""}`);
     try { this.sink?.(entry); } catch { /* logging must never break the worker */ }
+    recordActivity("backup", event, { ...clean, level }, level === "error");
     return entry;
   }
   info(event, d) { return this.write("info", event, d); }

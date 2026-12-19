@@ -12,6 +12,7 @@ import { tokens, normalize, parseFileName, formatBytes } from "./util.js";
 import { createIndexStore } from "./record-store.js";
 import { CacheManager, cacheConfigFromEnv } from "./cache/index.js";
 import { CustomFile } from "telegram/client/uploads.js";
+import { recordActivity } from "./activity.js";
 
 
 const LIVE_CACHE_MAX = 200; // distinct live-search queries remembered
@@ -198,6 +199,7 @@ const logEvent = (event, details = {}, error = false) => {
   }
   const line = `[${label}]${fields.length ? " · " + fields.join(" · ") : ""}`;
   (error ? console.error : console.log)(line);
+  recordActivity("telegram", event, details, error);
 };
 
 const logProgress = (label, current, total, extra = "") => {
