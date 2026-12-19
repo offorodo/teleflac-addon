@@ -159,6 +159,7 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
  
   const base = (req) =>
     (publicUrl || `${req.protocol}://${req.get("host")}`).replace(/\/+$/, "");
+  let deliveryConnectionState = null;
   const readDeliveryStats = async () => {
     if (!delivery?.url || !delivery?.key) return { configured: false, available: false };
     try {
@@ -167,9 +168,15 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
         signal: AbortSignal.timeout(3000),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return { configured: true, available: true, ...(await response.json()) };
+      const data = await response.json();
+      if (deliveryConnectionState !== "ok" && deliveryConnectionState !== null) addActivityEvent("delivery", "delivery_connection_restored", {});
+      deliveryConnectionState = "ok";
+      return { configured: true, available: true, ...data };
     } catch (error) {
-      return { configured: true, available: false, error: error.name === "TimeoutError" ? "Delivery metrics timed out" : error.message };
+      const message = error.name === "TimeoutError" ? "Delivery metrics timed out" : error.message;
+      if (deliveryConnectionState !== "error") addActivityEvent("delivery", "delivery_connection_failed", { error: message }, true);
+      deliveryConnectionState = "error";
+      return { configured: true, available: false, error: message };
     }
   };
   // The cache manager shares the dashboard's single-flight reader, so there is one /delivery/stats request in flight at most.

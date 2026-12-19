@@ -84,6 +84,9 @@ const R = (svc, cat, sev, title, msg, extra = {}) => ({ svc, cat, sev, title, ms
 const P = (id, name, role) => ({ id, name, role });
 const quiet = { quiet: true };
 export const RULES = {
+  // --- split delivery service
+  delivery_connection_failed: R("delivery", "delivery", "error", "Deplexo delivery is unreachable", (d) => d.error ? `The delivery service did not respond: ${d.error}.` : "The audio delivery service could not be reached.", { key: "delivery-connection", auto: true }),
+  delivery_connection_restored: R("delivery", "delivery", "success", "Deplexo delivery restored", () => "The audio delivery service is responding again.", { resolves: "delivery-connection" }),
   // --- startup
   startup_connecting: R("telegram", "system", "info", "Connecting to Telegram", () => "TeleFLAC is signing in to Telegram.", { proc: P("startup", "Starting TeleFLAC", "start") }),
   startup_verifying_session: R("telegram", "system", "info", "Checking the Telegram session", () => "Making sure the saved Telegram login still works.", { proc: P("startup", "Starting TeleFLAC", "step") }),
