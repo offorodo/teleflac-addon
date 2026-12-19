@@ -112,7 +112,7 @@ const sectionHtml = `
 <div id="tmpFormCard" class="card formcard" hidden><strong>New temporary addon</strong>
 <div class="tmp-form">
 <div><label class="label" for="tmpName">Name</label><input id="tmpName" class="input" maxlength="60" placeholder="Guest Music Addon"></div>
-<div><label class="label" for="tmpService">Service</label><select id="tmpService" class="input"><option value="bitchord">BitChord</option><option value="mochy">Mochy</option><option value="lastwave">LastWave</option><option value="eclipse">Eclipse Music</option></select></div>
+<div><label class="label" for="tmpService">Service</label><select id="tmpService" class="input"><option value="bitchord">BitChord</option><option value="mochy">Mochy</option><option value="lastwave">LastWave</option><option value="eclipse">Eclipse Music</option><option value="revera">Revera (Myspoti)</option></select></div>
 <div><label class="label" for="tmpResourceMode">Resources</label><select id="tmpResourceMode" class="input"><option value="limited">Limited resources</option><option value="full">Full resources (no addon caps)</option></select></div>
 <div><label class="label" for="tmpExpiryMode">Access duration</label><select id="tmpExpiryMode" class="input"><option value="temporary">Temporary · expires automatically</option><option value="permanent">No expiry · until revoked</option></select></div>
 <div id="tmpExpiryField"><label class="label" for="tmpExp">Expires</label><input id="tmpExp" class="input" type="datetime-local"></div>
@@ -201,7 +201,7 @@ function renderRows(){
       el("button",{text:"Manage",onclick:function(){showDetail(a.id)}}),
       el("button",{class:"danger",text:"Terminate",disabled:a.status==="terminated"?"disabled":null,onclick:function(){terminate(a)}})]);
     tb.appendChild(el("tr",null,[
-      el("td",{text:a.name}),el("td",{text:a.service==="mochy"?"Mochy":a.service==="lastwave"?"LastWave":a.service==="eclipse"?"Eclipse Music":"BitChord"}),el("td",{text:a.resourceMode==="full"?"Full":"Limited"}),el("td",null,[badge(a.status)]),el("td",{text:when(a.expiresAt)}),el("td",{text:a.bandwidth.limit==null?"Unlimited":fmt(a.bandwidth.limit)}),
+      el("td",{text:a.name}),el("td",{text:a.service==="mochy"?"Mochy":a.service==="lastwave"?"LastWave":a.service==="eclipse"?"Eclipse Music":a.service==="revera"?"Revera":"BitChord"}),el("td",{text:a.resourceMode==="full"?"Full":"Limited"}),el("td",null,[badge(a.status)]),el("td",{text:when(a.expiresAt)}),el("td",{text:a.bandwidth.limit==null?"Unlimited":fmt(a.bandwidth.limit)}),
       el("td",null,[el("div",{text:fmt(a.bandwidth.used)+(a.bandwidth.percent==null?"":" ("+Math.round(pct(a))+"%)")}),bar(a)]),
       el("td",{text:a.bandwidth.remaining==null?"—":fmt(a.bandwidth.remaining)}),el("td",{text:a.devices.active+(a.devices.limit?" / "+a.devices.limit:"")}),el("td",null,[acts])]));
   });
@@ -244,7 +244,8 @@ function showResult(r,title){
   box.appendChild(el("div",{class:"tmp-url",text:r.manifestUrl}));
   var b=el("button",{class:"primary",text:"Copy URL"});b.onclick=function(){copy(r.manifestUrl,b)};
   box.appendChild(b);
-  box.appendChild(el("p",{class:"sub",text:(a.service==="mochy"?"Mochy":a.service==="lastwave"?"LastWave":a.service==="eclipse"?"Eclipse Music":"BitChord")+" · "+(a.resourceMode==="full"?"Full resources":"Limited resources")+" · Expires "+when(a.expiresAt)+" · allowance "+(a.bandwidth.limit==null?"unlimited":fmt(a.bandwidth.limit))+" · "+(a.devices.limit?a.devices.limit+" devices":"no device limit")}));
+  box.appendChild(el("p",{class:"sub",text:(a.service==="mochy"?"Mochy":a.service==="lastwave"?"LastWave":a.service==="eclipse"?"Eclipse Music":a.service==="revera"?"Revera (Myspoti)":"BitChord")+" · "+(a.resourceMode==="full"?"Full resources":"Limited resources")+" · Expires "+when(a.expiresAt)+" · allowance "+(a.bandwidth.limit==null?"unlimited":fmt(a.bandwidth.limit))+" · "+(a.devices.limit?a.devices.limit+" devices":"no device limit")}));
+  if(a.service==="revera"){box.appendChild(el("div",{class:"tmp-warn",text:"Install the TeleFLAC Revera extension, then paste this Manifest URL into its secret setting. Move TeleFLAC above your streaming-service source in Revera Playback settings."}));var guide=el("a",{href:"https://github.com/offorodo/teleflac-addon/tree/feat/revera-temporary-addon-main/revera-extension",target:"_blank",rel:"noopener noreferrer",text:"Revera extension setup guide"});box.appendChild(guide);}
   box.appendChild(el("div",{class:"tmp-warn",text:"This URL is a private access credential. Share it only with people you trust. It is shown only now: just a fingerprint is stored, so it cannot be displayed again. If it is lost or leaked, use New link or Terminate."}));
 }
 function syncTempForm(){var full=$("#tmpResourceMode").value==="full";$("#tmpLimits").hidden=full;$("#tmpExpiryField").hidden=$("#tmpExpiryMode").value==="permanent"}
