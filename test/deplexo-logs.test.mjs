@@ -36,7 +36,7 @@ test("reads Deplexo runtime logs and advances the opaque nextSince cursor", asyn
   assert.equal(poller.cursor, "cursor-2");
 });
 
-test("throttles repeated polls and shares an in-flight request", async () => {
+test("first poll runs at any clock value, then repeated polls are throttled", async () => {
   let now = 10_000;
   let calls = 0;
   const poller = createDeplexoRuntimeLogPoller({
@@ -47,6 +47,23 @@ test("throttles repeated polls and shares an in-flight request", async () => {
   const throttled = await poller.poll();
   assert.equal(throttled.skipped, true);
   assert.equal(calls, 1);
+});
+
+test("concurrent polls share one in-flight request", async () => {
+  let calls = 0;
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const poller = createDeplexoRuntimeLogPoller({
+    token: "t", appId: "a",
+    fetchImpl: async () => { calls++; await pending; return response({ lines: ["ok"] }); },
+  });
+  const first = poller.poll();
+  const second = poller.poll();
+  assert.equal(calls, 1);
+  release();
+  const [a, b] = await Promise.all([first, second]);
+  assert.deepEqual(a.lines, ["ok"]);
+  assert.deepEqual(b.lines, ["ok"]);
 });
 
 test("returns a safe unavailable result when Deplexo rejects the credential", async () => {

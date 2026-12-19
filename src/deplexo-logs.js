@@ -8,13 +8,13 @@ export function createDeplexoRuntimeLogPoller({
   timeoutMs = 5_000,
 } = {}) {
   let cursor = null;
-  let lastPollAt = 0;
+  let lastPollAt = null;
   let inflight = null;
 
   async function poll({ force = false } = {}) {
     if (!token || !appId) return { configured: false, available: false, lines: [] };
     if (inflight) return inflight;
-    if (!force && now() - lastPollAt < intervalMs) {
+    if (!force && lastPollAt !== null && now() - lastPollAt < intervalMs) {
       return { configured: true, available: true, skipped: true, lines: [], cursor };
     }
 
