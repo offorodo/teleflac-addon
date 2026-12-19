@@ -521,3 +521,34 @@ test("LastWave reports real FLAC STREAMINFO values when the source header provid
     assert.equal(stream.quality, "Hi-Res Lossless");
   } finally { await h.close(); }
 });
+
+
+test("temporary Revera addon exposes matchable tracks and Revera playback metadata", async () => {
+  const h = await boot();
+  try {
+    const created = await h.admin("temporary", { method: "POST", body: {
+      name: "Revera guest", service: "revera", resourceMode: "limited",
+      expiresAt: new Date(T0 + 3600_000).toISOString(), bandwidthBytes: GB, deviceLimit: 2
+    } });
+    assert.equal(created.status, 201);
+    const data = await created.json();
+    const root = data.manifestUrl.replace("manifest.json", "");
+    const search = await fetch(root + "search?q=Midnight");
+    assert.equal(search.status, 200);
+    const tracks = (await search.json()).tracks;
+    assert.equal(tracks[0].id, rec.id);
+    assert.equal(tracks[0].title, rec.title);
+    assert.equal(tracks[0].artist, rec.artist);
+    assert.equal(tracks[0].duration, rec.duration);
+    assert.equal(tracks[0].size, rec.size);
+    const stream = await fetch(root + "stream/" + encodeURIComponent(rec.id));
+    assert.equal(stream.status, 200);
+    const info = await stream.json();
+    assert.match(info.url, /^http:\/\/127\.0\.0\.1:\d+\/temporary\//);
+    assert.equal(info.format, "flac");
+    assert.equal(info.mimeType, rec.mime);
+    assert.equal(info.durationMs, rec.duration * 1000);
+    assert.equal(info.sizeHint, rec.size);
+    assert.equal(info.expiresInMs, 600000);
+  } finally { await h.close(); }
+});
