@@ -271,6 +271,7 @@ export class BackupService {
     return {
       lastBackupAt,
       now, configured: Boolean(cfg.archiveChannelId), config: this.publicConfig(), task: this.taskName, gate,
+      initializing: Boolean(this.initializing), initializationError: this.initializationError || null,
       archive: { totalVariants: a.present, verified: a.verified, missing: a.missing, duplicates: a.duplicates, lastScanAt: scan.completedAt, scanStatus: scan.status, scanPercent: progress.archiveIndexing.percent, scanError: scan.error, unidentifiable: scan.unidentifiable },
       reconciliation: { checked: cmp.checked, matched: cmp.matched, missingIdentified: cmp.missingFound, remaining: Math.max(0, cmp.total - cmp.checked), percent: progress.comparison.percent, status: cmp.status, queuedTotal: cmp.queued, requeued: cmp.requeued, skipped: cmp.skipped },
       activity: {
