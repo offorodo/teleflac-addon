@@ -14,7 +14,7 @@ You choose which Telegram sources to use. TeleFLAC indexes their audio files and
 - Stream the original audio without converting it, with seeking and partial playback.
 - Keep memory use bounded with a three-tier [cache manager](docs/CACHE-MANAGER.md).
 - Copy your music to a private archive channel and save daily index snapshots with [backup & recovery](docs/BACKUP.md).
-- Create temporary guest addon links for BitChord and **Eclipse Music**, each with its own expiry, bandwidth limit and device restrictions.
+- Create temporary guest addon links for **BitChord, Mochy, LastWave, Eclipse Music and Revera (Myspoti)**, each with its own expiry, bandwidth limit and device restrictions. Revera compatibility is experimental.
 - Monitor bandwidth, CPU/RAM, deployments and logs from the dashboard.
 
 ## How it works
