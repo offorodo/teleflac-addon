@@ -7,7 +7,12 @@
   function rootUrl() {
     var value = String(myspoti.settings.get("manifest_url") || "").trim();
     if (!value) return "";
-    return value.replace(/\\/g, "").replace(/\\/manifest\\.json(?:\\?.*)?$/i, "").replace(/\\/+$/, "");
+    var queryAt = value.indexOf("?");
+    if (queryAt >= 0) value = value.slice(0, queryAt);
+    var suffix = "/manifest.json";
+    if (value.slice(-suffix.length).toLowerCase() === suffix) value = value.slice(0, -suffix.length);
+    while (value.length && value.charAt(value.length - 1) === "/") value = value.slice(0, -1);
+    return value;
   }
 
   function getJson(path, timeout) {
@@ -19,11 +24,21 @@
   }
 
   function normalize(value) {
-    return String(value || "").toLowerCase()
-      .replace(/&/g, " and ")
-      .replace(/[^a-z0-9]+/g, " ")
-      .replace(/\\s+/g, " ")
-      .trim();
+    var input = String(value || "").toLowerCase().replace(/&/g, " and ");
+    var output = "";
+    var space = true;
+    for (var i = 0; i < input.length; i++) {
+      var code = input.charCodeAt(i);
+      var valid = (code >= 97 && code <= 122) || (code >= 48 && code <= 57);
+      if (valid) {
+        output += input.charAt(i);
+        space = false;
+      } else if (!space) {
+        output += " ";
+        space = true;
+      }
+    }
+    return output.trim();
   }
 
   function artistText(track) {
