@@ -1404,7 +1404,25 @@ button.info{all:unset;box-sizing:border-box;display:inline-flex;align-items:cent
 button.info:hover,button.info[aria-expanded="true"]{color:#0071e3;border-color:#0071e3}
 button.info:focus-visible{outline:2px solid #0071e3;outline-offset:2px}
 #infoPop{position:fixed;z-index:50;max-width:min(280px,calc(100vw - 20px));padding:10px 12px;background:#fff;color:#1d1d1f;border:1px solid #d2d2d7;border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.14);font:400 12.5px/1.45 system-ui,sans-serif;letter-spacing:0;text-transform:none}
-#infoPop[hidden]{display:none}</style></head><body><main class="wrap">
+#infoPop[hidden]{display:none}
+#infoPop:has(.cm-help){max-width:min(520px,calc(100vw - 20px));max-height:min(78vh,680px);overflow:auto;padding:18px 20px;font-size:13px;line-height:1.5}
+#infoPop .cm-help h3{font-size:15px;margin:0 0 8px;font-weight:650}
+#infoPop .cm-help p{margin:0 0 9px;color:#515154}
+#infoPop .cm-help-chart{padding:12px 14px;background:#f5f5f7;border-radius:12px;margin:12px 0}
+#infoPop .cm-help-chart-title{font-weight:600;margin-bottom:8px}
+#infoPop .cm-help-bar-row{display:grid;grid-template-columns:32px 1fr 48px;gap:8px;align-items:center;margin:6px 0;font-variant-numeric:tabular-nums}
+#infoPop .cm-help-bar-row>span{font-weight:600}
+#infoPop .cm-help-track{height:9px;border-radius:99px;background:#e5e5ea;overflow:hidden}
+#infoPop .cm-help-track i{display:block;height:100%;border-radius:99px;background:#16834a}
+#infoPop .cm-help-bar-row.off .cm-help-track i{background:#8e8e93}
+#infoPop .cm-help-bar-row b{text-align:right}
+#infoPop .cm-help-table{width:100%;border-collapse:collapse;margin:10px 0;font-size:12px}
+#infoPop .cm-help-table th,#infoPop .cm-help-table td{padding:8px 7px;text-align:right;border-bottom:1px solid #e5e5ea;font-variant-numeric:tabular-nums}
+#infoPop .cm-help-table th:first-child,#infoPop .cm-help-table td:first-child{text-align:left}
+#infoPop .cm-help-table th{color:#6e6e73;font-weight:600}
+#infoPop .cm-help-takeaway{background:#f5f5f7;border-radius:12px;padding:10px 14px;margin:10px 0}
+#infoPop .cm-help-takeaway ul{margin:6px 0 0;padding-left:18px}
+#infoPop .cm-help-foot{font-size:11.5px;color:#6e6e73!important;margin-top:10px!important}</style></head><body><main class="wrap">
 <header class="top"><div class="brand"><div class="logo">♫</div><div><div class="eyebrow">YOUR PERSONAL MUSIC CLOUD</div><h1>TeleFLAC</h1><p class="sub subtle">Channel manager · Library · Sources · Streaming · Service health</p></div></div><div class="actions"><span class="pill"><i id="healthdot" class="dot"></i><span id="health">Connecting…</span></span><button id="refresh" class="quiet">↻ Refresh</button></div></header>
 <section class="hero hero2"><div class="heroText"><h2>All your music.<br>One beautiful place.</h2><p>Your Telegram music library, thoughtfully organized. Discover, manage and stream with ease.</p><div class="actions"><button id="scanNow" class="primary">▶ Scan for new songs</button><button id="export" class="quiet">⇩ Export report</button></div></div>
 <aside id="nowCard" class="now" aria-live="polite"><div class="nowhead"><div class="nowtitle"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>NOW STREAMING</div><span class="nowvia">via Deplexo</span></div><div id="currentTracks" class="nowlist skel">Loading live streams</div></aside></section>
@@ -1668,7 +1686,7 @@ function schedulePoll(){clearTimeout(pollTimer);pollTimer=setTimeout(async()=>{i
 refresh();schedulePoll();syncDeployTimer();document.addEventListener("visibilitychange",()=>{if(!document.hidden&&Date.now()-lastStatsAt>10000)refresh();syncDeployTimer();schedulePoll()});
 (function(){var pop=document.createElement("div");pop.id="infoPop";pop.setAttribute("role","tooltip");pop.hidden=true;document.body.appendChild(pop);var cur=null;
 function close(){if(cur){cur.setAttribute("aria-expanded","false");cur=null}pop.hidden=true}
-function open(b){cur=b;b.setAttribute("aria-expanded","true");pop.textContent=b.dataset.info;pop.hidden=false;pop.style.left="0px";pop.style.top="0px";var r=b.getBoundingClientRect(),w=pop.offsetWidth,h=pop.offsetHeight,m=10;var x=Math.min(Math.max(m,r.left+r.width/2-w/2),window.innerWidth-w-m);var y=r.bottom+8;if(y+h>window.innerHeight-m&&r.top-h-8>m)y=r.top-h-8;pop.style.left=x+"px";pop.style.top=y+"px"}
+function open(b){cur=b;b.setAttribute("aria-expanded","true");if(b.dataset.infoHtml)pop.innerHTML=b.dataset.infoHtml;else pop.textContent=b.dataset.info;pop.hidden=false;pop.style.left="0px";pop.style.top="0px";var r=b.getBoundingClientRect(),w=pop.offsetWidth,h=pop.offsetHeight,m=10;var x=Math.min(Math.max(m,r.left+r.width/2-w/2),window.innerWidth-w-m);var y=r.bottom+8;if(y+h>window.innerHeight-m&&r.top-h-8>m)y=r.top-h-8;pop.style.left=x+"px";pop.style.top=y+"px"}
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("button.info");if(b){e.preventDefault();e.stopPropagation();if(cur===b)close();else{close();open(b)}return}if(cur&&!pop.contains(e.target))close()},true);
 document.addEventListener("keydown",function(e){if(e.key==="Escape")close()});
 window.addEventListener("resize",close);window.addEventListener("scroll",close,true);
