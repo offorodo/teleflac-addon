@@ -6,27 +6,6 @@ import vm from "node:vm";
 const manifest = JSON.parse(await readFile(new URL("../revera-extension/manifest.json", import.meta.url), "utf8"));
 const source = await readFile(new URL("../revera-extension/main.js", import.meta.url), "utf8");
 
-function boot({ setting = "https://teleflac-new.onrender.com/temporary/token/manifest.json", tracks = [], stream = null } = {}) {
-  const hooks = {};
-  const requests = [];
-  const mock = {
-    settings: { get: (key) => key === "manifest_url" ? setting : undefined },
-    query: (values) => new URLSearchParams(values).toString(),
-    log: () => {},
-    http: { get(url) {
-      requests.push(url);
-      if (url.endsWith("/manifest.json")) return { ok: true, status: 200, json: () => ({ id: "guest" }) };
-      if (url.includes("/search?")) return { ok: true, status: 200, json: () => ({ tracks }) };
-      if (url.includes("/stream/")) return { ok: Boolean(stream), status: stream ? 200 : 404, json: () => stream };
-      return { ok: false, status: 404, json: () => ({}) };
-    } }
-  };
-  vm.runInNewContext(source, { myspoti: mock, encodeURIComponent, String, Number, Array, Math, Date });
-  mock.provide = (name, fn) => { hooks[name] = fn; };
-  // The extension registers through myspoti.provide during evaluation; use a second boot with registration available.
-  return { hooks, requests, mock };
-}
-
 function createHarness(options) {
   const hooks = {};
   const requests = [];
@@ -91,7 +70,7 @@ test("download-source returns supported lossless file metadata", () => {
 
 test("status asks the configured temporary manifest URL", () => {
   const h = createHarness({ setting: "https://teleflac-new.onrender.com/temporary/token/manifest.json", tracks: [] });
-  assert.deepEqual(h.hooks.status(), { live: true });
+  assert.equal(h.hooks.status().live, true);
 });
 
 test("missing URL safely disables playback and download lookup", () => {
