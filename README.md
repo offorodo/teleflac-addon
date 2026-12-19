@@ -8,12 +8,14 @@ You choose which Telegram sources to use. TeleFLAC indexes their audio files and
 
 ## What it does
 
-- Search music from your Telegram chats and channels.
-- Add and manage sources from a simple web page.
-- Index audio files so they are easier to find.
-- Show scan progress and activity in the logs.
-- Stream audio without converting it.
-- Support seeking and partial playback.
+- Search music from your Telegram chats and channels. Searches use your local index first and fall back to a live Telegram search when nothing is found.
+- Add and manage sources from a private web dashboard.
+- Index audio files so they are easier to find, with scan progress and duplicate handling.
+- Stream the original audio without converting it, with seeking and partial playback.
+- Keep memory use bounded with a three-tier [cache manager](docs/CACHE-MANAGER.md).
+- Copy your music to a private archive channel and save daily index snapshots with [backup & recovery](docs/BACKUP.md).
+- Create temporary guest addon links with their own expiry and bandwidth limit.
+- Monitor bandwidth, CPU/RAM, deployments and logs from the dashboard.
 
 ## How it works
 
@@ -36,18 +38,25 @@ flowchart TD
 
 This split keeps most audio traffic off Render.
 
+## Dashboard
+
+Open `https://YOUR-RENDER-URL/YOUR-ADDON-SECRET/manage`. Click the small **i** icons for optional explanations.
+
+| Tab | What it shows |
+| --- | --- |
+| Overview | Song counts, bandwidth, cache, backup and temporary addon summaries, indexing progress, service health |
+| Sources & indexing | Add or remove Telegram sources, per-channel song counts, indexing capacity |
+| Music library | Search, filter and manage indexed songs; find duplicates; export CSV or JSON |
+| Cache manager | Hot, Warm and Cold cache state and settings |
+| Temporary addons | Guest links, usage and expiry |
+| Backup & recovery | Archive status, snapshots, schedule and settings |
+| Deployments & logs | Render and Deplexo resource usage, deploys and logs |
+
 ## Free hosting resources
 
-The Deplexo Free plan currently includes the following resources for **one app**:
+The Deplexo Free plan currently gives **one app** 100 GB monthly transfer (shared across your account), 0.25 shared CPU, 128 MB RAM, 250 MB disk and 10 Mbit/s, with no credit card and no idle sleep timer.
 
-- **100 GB monthly data transfer** shared across your Deplexo account.
-- **0.25 CPU** per app (shared CPU, not a dedicated core).
-- **128 MB RAM** per app.
-- **250 MB disk** per app.
-- **10 Mbit/s network speed** per app.
-- No credit card required and no idle sleep timer; the app can stay running while it remains within the plan limits.
-
-These are Deplexo's published Free-plan limits, not a guarantee of uninterrupted service. If the account reaches its 100 GB monthly transfer limit, apps may be stopped until the allowance resets or the plan is upgraded. The **512 MB RAM** figure belongs to Deplexo's paid Starter plan, not the Free plan. Check [Deplexo's current plans](https://deplexo.com/plans) before deploying, as limits can change.
+These are Deplexo's published limits, not a guarantee. If the account reaches its monthly transfer limit, apps may be stopped until it resets. Check [Deplexo's current plans](https://deplexo.com/plans) before deploying, as limits can change.
 
 ## What you need
 
@@ -62,8 +71,8 @@ These are Deplexo's published Free-plan limits, not a guarantee of uninterrupted
 On your own computer, clone this repository and install its dependencies:
 
 ```bash
-git clone https://github.com/offorodo/teleflac-new.git
-cd teleflac-new
+git clone https://github.com/offorodo/teleflac-addon.git
+cd teleflac-addon
 npm install
 npm run login
 ```
@@ -90,6 +99,20 @@ Follow the prompts. Save the generated session string somewhere private. You wil
 | `STREAM_TOKEN_KEY` | A shared secret; use the same value on Deplexo |
 
 Set the Render health check path to `/health`, then deploy.
+
+**Optional settings** (all have defaults):
+
+| Variable | Purpose |
+| --- | --- |
+| `RENDER_API_KEY`, `RENDER_SERVICE_ID`, `RENDER_OWNER_ID` | Let the dashboard read Render usage, deploys and logs, and run the Deploy button. Set the service and owner IDs to your own. |
+| `DEPLEXO_TOKEN`, `DEPLEXO_APP_ID` | Let the dashboard read Deplexo usage, deploys and logs. |
+| `RENDER_BANDWIDTH_ALLOWANCE_GB`, `DEPLEXO_BANDWIDTH_ALLOWANCE_GIB`, `DEPLEXO_CPU_LIMIT_VCPU` | Plan limits used for the dashboard percentages (Deplexo defaults: 100 GiB, 0.25 vCPU). |
+| `RENDER_MEMORY_LIMIT_MB`, `INDEX_SAFETY_PERCENT` | Memory limit if it cannot be read, and the safety margin kept free (default 15 %). |
+| `TG_REFRESH_MINUTES`, `TG_INDEX_LIMIT` | How often to check for new songs (default 30) and a cap on songs indexed per channel (0 = whole channel). |
+| `DATA_DIR`, `INDEX_STORE` | Folder for saved data if you have a persistent disk, and the index storage mode (default `sqlite`). |
+| `PUBLIC_URL`, `PORT` | Public address of the service and the port (default 8787). |
+| `MEDIA_SECRET`, `STREAM_TOKEN_TTL`, `TEMP_STREAM_TTL` | Playback link signing secret and link lifetimes in seconds. |
+| `BACKUP_DISABLED` | Set to `true` to turn backup & recovery off. |
 
 ### 3. Deploy audio delivery on Deplexo
 
@@ -127,7 +150,7 @@ Use the **Render manifest URL**, not the Deplexo URL.
 
 Open the manager (`/YOUR-ADDON-SECRET/manage`).
 
-**Temporary addons** tab: generate separate addon links for guests. Each link has its own random token, expiry, bandwidth allowance and optional device limit, and can be terminated or re-issued on its own. The link looks like `https://YOUR-RENDER-URL/temporary/<token>/manifest.json`; it contains no part of your main secret, Telegram session, Deplexo key or Render settings. The link is shown once when created (only a SHA-256 fingerprint is stored).
+**Temporary addons** tab: generate separate addon links for guests. Each link has its own random token, expiry, bandwidth allowance and optional device limit, and can be terminated or re-issued on its own. The link looks like `https://YOUR-RENDER-URL/temporary/<token>/manifest.json` and contains no part of your main secret, Telegram session or keys. The link is shown once when created (only a SHA-256 fingerprint is stored).
 
 - **Enforcement** happens on this service on every request: expiry, bandwidth, device limit and termination. Closing the dashboard changes nothing.
 - **Bandwidth when Deplexo delivers audio is an estimate.** Deplexo only reports process-wide counters, so each stream link issued to a guest is charged the track's full size. Links live at most one hour (`TEMP_STREAM_TTL`, seconds) and never past the addon's expiry. A download already under way on Deplexo cannot be cut. Without `DELIVERY_URL`, Render serves the audio and the usage is measured byte for byte (and streams are cut when the allowance ends or the addon is terminated).
@@ -138,7 +161,7 @@ Open the manager (`/YOUR-ADDON-SECRET/manage`).
 
 ## Logs and scan progress
 
-In Render, open your service and select **Logs**. You can see Telegram connection, indexing, search and stream activity there. Scan progress is shown as a percentage when the total is known. The manager dashboard also reads Deplexo's delivery counters and shows audio bytes streamed, active/started delivery streams, and combined audio transferred. These Deplexo counters are measured since its current process started; they reset if Deplexo restarts, so use Deplexo's account usage page for the authoritative monthly transfer total.
+In Render, open your service and select **Logs**. You can see Telegram connection, indexing, search and stream activity there. Scan progress is shown as a percentage when the total is known. The **Deployments & logs** tab also shows Render and Deplexo logs, and Deplexo's delivery counters (audio bytes streamed, active and started streams). These Deplexo counters are measured since its current process started; they reset if Deplexo restarts, so use Deplexo's account usage page for the authoritative monthly transfer total.
 
 ## Important notes
 
@@ -146,17 +169,16 @@ In Render, open your service and select **Logs**. You can see Telegram connectio
 - Both services must have exactly the same `STREAM_TOKEN_KEY`.
 - Keep your Telegram session, API hash, shared key and add-on URL private.
 - Render's free service may sleep when idle. It can take a little time to wake up.
+- Render Free has no persistent disk, so the local index and backup database are lost on restart. Settings and snapshots are kept in Telegram Saved Messages, so they can be restored. See [Backup & recovery](docs/BACKUP.md).
 - A healthy status does not guarantee playback; test by playing a track in BitChord.
 
-## Screenshots
+## More documentation
 
-**Telegram sources**
+- [Start here: Render + Deplexo setup walkthrough](START-HERE.md)
+- [Cache manager](docs/CACHE-MANAGER.md)
+- [Backup & recovery](docs/BACKUP.md)
 
-![Telegram sources manager](docs/screenshots/sources.png)
-
-**Music library**
-
-![Music library](docs/screenshots/music-library.png)
+To run the tests: `npm test` (Node 22.13 or newer).
 
 ## License
 
