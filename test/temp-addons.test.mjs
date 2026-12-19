@@ -398,7 +398,9 @@ test("temporary addon service, resource mode and permanent expiry are validated 
   assert.equal(full.addon.expiresAt, null); assert.equal(full.addon.bandwidth.limit, null); assert.equal(full.addon.bandwidth.remaining, null); assert.equal(full.addon.devices.limit, 0);
   assert.equal(store.statusOf(store.get(full.addon.id)), "active"); assert.equal(store.chargeGrant(store.get(full.addon.id), 10 * GB).ok, true);
   assert.equal(store.get(full.addon.id).bytesUsed, 10 * GB); assert.equal(store.linkTtlSeconds(store.get(full.addon.id), 3600), 3600);
-  assert.throws(() => store.create({ name: "bad service", service: "other", resourceMode: "full", noExpiry: true }), /BitChord, Mochy or LastWave/);
+  const eclipse = store.create({ name: "Eclipse guest", service: "eclipse", resourceMode: "full", noExpiry: true });
+  assert.equal(eclipse.addon.service, "eclipse");
+  assert.throws(() => store.create({ name: "bad service", service: "other", resourceMode: "full", noExpiry: true }), /BitChord, Mochy, LastWave or Eclipse/);
   assert.throws(() => store.create({ name: "bad mode", service: "mochy", resourceMode: "unlimited", noExpiry: true }), /limited or full/);
 });
 
@@ -420,6 +422,9 @@ test("temporary LastWave addon implements manifest, search and stream contract",
     const created = await h.admin("temporary", { method: "POST", body: { name: "LastWave guest", service: "lastwave", resourceMode: "limited", expiresAt: new Date(T0 + 3600_000).toISOString(), bandwidthBytes: GB, deviceLimit: 2 } });
     assert.equal(created.status, 201);
     const data = await created.json(), root = data.manifestUrl.replace("manifest.json", "");
+    const preflight = await fetch(root + "search?q=Midnight", { method: "OPTIONS", headers: { "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "x-eclipse-access" } });
+    assert.equal(preflight.status, 204);
+    assert.match(preflight.headers.get("access-control-allow-headers") || "", /X-Eclipse-Access/i);
     const manifestResponse = await fetch(data.manifestUrl);
     assert.equal(manifestResponse.headers.get("access-control-allow-origin"), "*");
     const manifest = await manifestResponse.json();
@@ -445,6 +450,44 @@ test("temporary LastWave addon implements manifest, search and stream contract",
     assert.equal("bitDepth" in stream, false, "unknown bit depth must not be invented");
     assert.equal("sampleRate" in stream, false, "unknown sample rate must not be invented");
     assert.equal((await fetch(root + "search?q=Midnight", { method: "OPTIONS" })).status, 204);
+  } finally { await h.close(); }
+});
+
+
+test("temporary Eclipse Music addon implements the documented manifest, search and stream contract", async () => {
+  const h = await boot();
+  try {
+    const created = await h.admin("temporary", { method: "POST", body: { name: "Eclipse guest", service: "eclipse", resourceMode: "limited", expiresAt: new Date(T0 + 3600_000).toISOString(), bandwidthBytes: GB, deviceLimit: 2 } });
+    assert.equal(created.status, 201);
+    const data = await created.json(), root = data.manifestUrl.replace("manifest.json", "");
+    const manifestResponse = await fetch(data.manifestUrl);
+    assert.equal(manifestResponse.headers.get("access-control-allow-origin"), "*");
+    const manifest = await manifestResponse.json();
+    assert.equal(manifest.id, `app.teleflac.eclipse.${data.addon.id}`);
+    assert.equal(manifest.name, "Eclipse guest");
+    assert.deepEqual(manifest.resources, ["search", "stream"]);
+    assert.deepEqual(manifest.types, ["track"]);
+    assert.equal(manifest.contentType, "music");
+
+    const searchResponse = await fetch(root + "search?q=Midnight");
+    assert.equal(searchResponse.headers.get("access-control-allow-origin"), "*");
+    const found = await searchResponse.json();
+    assert.equal(found.tracks[0].id, rec.id);
+    assert.equal(found.tracks[0].title, rec.title);
+    assert.equal(found.tracks[0].artist, rec.artist);
+    assert.equal(found.tracks[0].album, rec.album);
+    assert.equal(found.tracks[0].duration, rec.duration);
+    assert.equal(found.tracks[0].format, "flac");
+
+    const streamResponse = await fetch(root + "stream/" + rec.id);
+    assert.equal(streamResponse.headers.get("access-control-allow-origin"), "*");
+    const stream = await streamResponse.json();
+    assert.ok(stream.url);
+    assert.equal(stream.format, "flac");
+    assert.equal(stream.codec, "flac");
+    assert.equal(stream.container, "flac");
+    assert.equal(stream.manifest, "none");
+    assert.equal(stream.encrypted, false);
   } finally { await h.close(); }
 });
 

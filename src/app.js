@@ -313,9 +313,9 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
   const tempManifestUrl = (req, token) => `${base(req)}/temporary/${token}/manifest.json`;
   // LastWave displays the real FLAC sample rate and bit depth. Read STREAMINFO once per track
   // when available; never infer Hi-Res from the extension or bitrate.
-  const lastWaveMetadata = new Map();
-  const readLastWaveMetadata = async (rec) => {
-    if (lastWaveMetadata.has(rec.id)) return lastWaveMetadata.get(rec.id);
+  const flacMetadata = new Map();
+  const readFlacMetadata = async (rec) => {
+    if (flacMetadata.has(rec.id)) return flacMetadata.get(rec.id);
     const result = {};
     if (String(formatInfo(rec.fileName, rec.mime).ext).toLowerCase() === "flac") {
       try {
@@ -332,10 +332,10 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
           if (sampleRate >= 8000 && sampleRate <= 384000) result.sampleRate = sampleRate;
           if (bitDepth >= 4 && bitDepth <= 32) result.bitDepth = bitDepth;
         }
-      } catch (e) { log("lastwave_metadata_unavailable", { title: rec.title, error: e.message }); }
+      } catch (e) { log("audio_metadata_unavailable", { title: rec.title, error: e.message }); }
     }
-    if (lastWaveMetadata.size >= 512) lastWaveMetadata.clear();
-    lastWaveMetadata.set(rec.id, result);
+    if (flacMetadata.size >= 512) flacMetadata.clear();
+    flacMetadata.set(rec.id, result);
     return result;
   };
   const tempFail = (res, reason) => {
@@ -366,6 +366,13 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
     if (a.service === "lastwave") {
       return res.set("Cache-Control", "no-store").json({ id: `teleflac-lastwave-${a.id}`, name: a.name, version, resources: ["search", "stream"] });
     }
+    if (a.service === "eclipse") {
+      return res.set("Cache-Control", "no-store").json({
+        id: `app.teleflac.eclipse.${a.id}`, name: a.name, version,
+        description: "Private Telegram music library · lossless formats when available",
+        resources: ["search", "stream"], types: ["track"], contentType: "music",
+      });
+    }
     res.set("Cache-Control", "no-store").json(common);
   };
   const tempStreamInfo = async (req, res) => {
@@ -390,8 +397,18 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
     if (a.service === "mochy") {
       return res.set("Cache-Control", "no-store").json({ url, format: f.ext, codec: f.codec, quality: f.lossless ? "LOSSLESS" : "HIGH", encrypted: false });
     }
+    if (a.service === "eclipse") {
+      const metadata = await readFlacMetadata(rec);
+      const lossless = Boolean(f.lossless);
+      return res.set("Cache-Control", "no-store").json({
+        url, format: f.ext, quality: lossless ? ((metadata.bitDepth > 16 || metadata.sampleRate > 44100) ? "Hi-Res Lossless" : "Lossless") : (bitrate ? `${Math.round(bitrate / 1000)} kbps` : "High"),
+        codec: f.codec || f.ext, container: f.container || f.ext, manifest: "none", encrypted: false,
+        ...(metadata.sampleRate ? { sampleRate: metadata.sampleRate } : {}),
+        ...(lossless && metadata.bitDepth ? { bitDepth: metadata.bitDepth } : {}),
+      });
+    }
     if (a.service === "lastwave") {
-      const metadata = await readLastWaveMetadata(rec);
+      const metadata = await readFlacMetadata(rec);
       const isLossless = Boolean(f.lossless);
       const isHiRes = isLossless && ((metadata.bitDepth || 0) > 16 || (metadata.sampleRate || 0) > 44100);
       return res.set("Cache-Control", "no-store").json({
@@ -687,6 +704,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
           const f = formatInfo(r.fileName, r.mime);
           if (req.temp?.service === "mochy") return { id: r.id, title: r.title, artist: r.artist || undefined, album: r.album || undefined, duration: r.duration || undefined, codec: f.codec, quality: f.lossless ? "LOSSLESS" : "HIGH" };
           if (req.temp?.service === "lastwave") return { id: r.id, title: r.title, artist: r.artist || undefined, album: r.album || undefined, duration: r.duration || undefined, format: f.ext, audioQuality: f.lossless ? "LOSSLESS" : "HIGH" };
+          if (req.temp?.service === "eclipse") return { id: r.id, title: r.title, artist: r.artist || "Unknown Artist", album: r.album || undefined, duration: r.duration || undefined, format: f.ext };
           return { id: r.id, title: r.title, artist: r.artist || undefined, duration: r.duration || undefined, format: f.ext, audioQuality: f.lossless ? "LOSSLESS" : "HIGH" };
         }),
         ...(paged ? { nextCursor } : {}),
@@ -879,7 +897,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
   app.use("/temporary/:token", (req, res, next) => {
     res.set("Access-Control-Allow-Origin", "*");
     res.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
-    res.set("Access-Control-Allow-Headers", "Range, Content-Type, X-LW-TS, X-LW-Sign");
+    res.set("Access-Control-Allow-Headers", "Range, Content-Type, X-LW-TS, X-LW-Sign, X-Eclipse-Access");
     if (req.method === "OPTIONS") return res.status(204).end();
     next();
   });
