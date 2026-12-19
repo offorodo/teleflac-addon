@@ -1675,7 +1675,7 @@ const MANAGE_HTML = (() => {
   };
   let html = MANAGE_BASE;
   html = swap(html, "</style></head><body><main class=\"wrap\">", (a) => TEMP_UI.css + a);
-  html = swap(html, '<button class="tab" data-tab="deployments">Deployments & logs</button>', (a) => a + TEMP_UI.tabButton + BACKUP_UI.tabButton);
+  html = swap(html, '<button class="tab" data-tab="deployments">Deployments</button>', (a) => a + TEMP_UI.tabButton + BACKUP_UI.tabButton);
   html = swap(html, "BACKUP_OVERVIEW_SLOT", () => BACKUP_UI.overviewHtml);
   html = swap(html, "TEMP_OVERVIEW_SLOT", () => TEMP_UI.overviewHtml);
   html = swap(html, '<section id="sources" class="view">', (a) => a + '<details class="card advanced" id="capDetails" open style="margin:0 0 14px"><summary><strong>Advanced · Indexing Capacity</strong></summary>' + TEMP_UI.capacityHtml + '</details>');
