@@ -1,0 +1,26 @@
+{
+  "id": "app.teleflac.revera",
+  "name": "TeleFLAC",
+  "version": "1.0.0",
+  "author": "offorodo",
+  "description": "Play and download matching tracks from your private Telegram music library through TeleFLAC.",
+  "main": "main.js",
+  "actions": [
+    { "name": "audio.source", "why": "Play matching tracks from your private Telegram music library" },
+    { "name": "download.source", "why": "Download matching tracks from your private Telegram music library" },
+    { "name": "network", "hosts": ["teleflac-new.onrender.com"], "why": "Connect to your private TeleFLAC addon endpoint" },
+    { "name": "settings.page", "why": "Set the private temporary addon link" }
+  ],
+  "settings": [
+    {
+      "key": "manifest_url",
+      "type": "secret",
+      "label": "Temporary Addon Manifest URL",
+      "description": "Paste the full manifest URL generated in TeleFLAC Manager → Temporary Addons.",
+      "default": ""
+    }
+  ],
+  "category": "playback",
+  "tags": ["teleflac", "telegram", "lossless", "music", "flac"],
+  "changelog": "Initial Revera/Myspoti integration with private temporary addon links."
+}
