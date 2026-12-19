@@ -7,8 +7,8 @@ test("cache tab has an on/off switch with an explanatory info popover", () => {
   assert.match(html, /id="cmToggle"/);
   const info = /class="info"[^>]*data-info="([^"]+)"[^>]*>i<\/button><button id="cmRefresh"/.exec(html);
   assert.ok(info, "info button sits next to the switch");
-  for (const phrase of ["ON:", "OFF:", "RAM", "searches are faster", "songs, backups and snapshots are never deleted"]) assert.ok(info[1].includes(phrase), phrase);
-  assert.doesNotMatch(info[1], /200,000-song test library|Delivery time|\\bms\\b/);
+  for (const phrase of ["ON:", "OFF:", "Hot RAM", "Warm RAM", "SQLite index", "Cold song", "roughly the same time", "17.4% ON", "24.8% OFF", "0.02 ms", "2.25 ms", "0.14%", "26%", "songs, SQLite index, backups and snapshots are never deleted"]) assert.ok(info[1].includes(phrase), phrase);
+  assert.doesNotMatch(info[1], /200,000-song test library|Delivery time/);
   assert.doesNotMatch(info[1], /[<>"]/);
 });
 
