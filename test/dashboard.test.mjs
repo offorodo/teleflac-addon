@@ -328,6 +328,9 @@ test("home banner holds the live streaming panel and the activity tab shows Depl
   assert.ok(html.includes('new URLSearchParams({limit:"400"})'),"System activity must request the full retained activity window");
   assert.ok(html.includes('j.events.slice().reverse()'),"System activity must render every returned event");
   assert.ok(html.includes(".activity{max-height:none;overflow:visible}"),"all activity events must use normal page scrolling, not an inner scroll box");
-  assert.ok(html.includes("ON: keeps frequently used song information in RAM so searches are faster."),"Cache help must use a short plain-language explanation");
-  assert.ok(!html.includes("200,000-song test library"),"Cache help must not expose a long benchmark explanation");
+  assert.ok(html.includes("ON: checks Hot RAM, then Warm RAM."),"Cache help must explain the Hot/Warm lookup order in plain language");
+  assert.ok(html.includes("For a Cold song, both modes do essentially the same index lookup"),"Cache help must explain Cold fallback versus Cache OFF");
+  assert.ok(html.includes("17.4% ON vs 24.8% OFF"),"Cache help must include the reported idle RAM comparison");
+  assert.ok(html.includes("0.02 ms vs 2.25 ms OFF"),"Cache help must include the reported search comparison");
+  assert.ok(html.includes("0.14% vs 26%"),"Cache help must include the reported CPU comparison");
 });

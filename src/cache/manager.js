@@ -33,13 +33,14 @@ export class CacheManager {
    * @param opts.now          wall clock (injectable)
    * @param opts.perf         high-resolution clock for latency (injectable)
    */
-  constructor(records, songs, { dataDir = "", stateDocs = null, config = {}, monitor = null, now = Date.now, perf = monotonic, safetyPercent = () => 15, limitFallback = () => null, log = (line) => console.log(line) } = {}) {
+  constructor(records, songs, { dataDir = "", stateDocs = null, config = {}, monitor = null, now = Date.now, perf = monotonic, safetyPercent = () => 15, limitFallback = () => null, log = (line) => console.log(line), measure = null } = {}) {
     this.records = records;
     this.songs = songs;
     this.dataDir = dataDir;
     this.stateDocs = stateDocs;
     this.now = now;
     this.perf = perf;
+    this.measure = typeof measure === "function" ? measure : null;
     this.cfg = { ...DEFAULTS, ...config, weights: { ...DEFAULTS.weights, ...config.weights }, memory: { ...DEFAULTS.memory, ...config.memory } };
     this.cold = createColdIndex(records, songs, { candidateCap: this.cfg.candidateCap, now });
     this.events = new EventLog(this.cfg.eventsMax, { level: () => this.cfg.logLevel, out: log, now });
@@ -405,6 +406,29 @@ export class CacheManager {
    * event-loop turn, which is what lets concurrent requests find the in-flight one.
    */
   async search(q, opts = {}) {
+    const started = this.perf();
+    const before = process.memoryUsage();
+    let result, failed = false;
+    try {
+      result = await this._search(q, opts);
+      return result;
+    } catch (error) {
+      failed = true;
+      throw error;
+    } finally {
+      const after = process.memoryUsage();
+      try {
+        this.measure?.("cache_search_measured", {
+          mode: this.enabled ? "ON" : "OFF", query: String(q || "").slice(0, 100),
+          tier: failed ? "error" : result?.tier || "cold", durationMs: Math.round((this.perf() - started) * 100) / 100,
+          rssBeforeBytes: before.rss, rssAfterBytes: after.rss, heapBeforeBytes: before.heapUsed, heapAfterBytes: after.heapUsed,
+          cacheBytes: this.cachedBytes, resultCount: result?.rows?.length ?? 0,
+        });
+      } catch {}
+    }
+  }
+
+  async _search(q, opts = {}) {
     const qt = tokens(q);
     if (!qt.length) return { rows: [], nextCursor: null, tier: "cold", ms: 0, matched: 0 };
     const limit = clamp(Math.floor(opts.limit) || this.cfg.pageSize, 1, 100);
@@ -440,6 +464,31 @@ export class CacheManager {
   // ---- stream preparation and stream outcomes -------------------------------------------------------------------------
   /** Record by id: Hot, then Warm, then the index. Never fails because of a miss: Cold records are served and admitted to Warm. */
   lookup(id) {
+    id = String(id);
+    const started = this.perf();
+    const before = process.memoryUsage();
+    const tier = this.enabled ? this.tierOf(id) : "cold";
+    let rec, failed = false;
+    try {
+      rec = this._lookup(id);
+      return rec;
+    } catch (error) {
+      failed = true;
+      throw error;
+    } finally {
+      const after = process.memoryUsage();
+      try {
+        this.measure?.("cache_lookup_measured", {
+          mode: this.enabled ? "ON" : "OFF", tier: failed ? "error" : tier,
+          title: rec?.title || "", artist: rec?.artist || "",
+          durationMs: Math.round((this.perf() - started) * 100) / 100,
+          rssBeforeBytes: before.rss, rssAfterBytes: after.rss, heapBeforeBytes: before.heapUsed, heapAfterBytes: after.heapUsed,
+          cacheBytes: this.cachedBytes,
+        });
+      } catch {}
+    }
+  }
+  _lookup(id) {
     id = String(id);
     if (!this.enabled) return this.records.get(id);
     const t0 = this.perf();

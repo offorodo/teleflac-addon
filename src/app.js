@@ -699,6 +699,8 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
  
   const streamInfo = async (req, res) => {
     if (!(await waitReady(res))) return;
+    const preparationT0 = performance.now();
+    const memoryBefore = process.memoryUsage();
     const rec = await source.get(req.params.id).catch((e) => { log("track_lookup_failed", { error: e.message }, true); return null; });
     if (!rec) { log("stream_info_not_found", { reason: "track is not in the index" }); return notFound(res); }
     log("stream_info_requested", { title: rec.title, artist: rec.artist, size: rec.size });
@@ -706,6 +708,13 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
     const bitrate = rec.duration ? Math.round((rec.size * 8) / rec.duration) : undefined;
     const url = delivery ? deliveryUrl(rec) : `${base(req)}/media/${encodeURIComponent(rec.id)}?${signedQuery(mediaSecret, rec.id)}`;
     if (!url) { log("stream_info_not_found", { reason: "the track's source is no longer configured" }); return notFound(res); }
+    const memoryAfter = process.memoryUsage();
+    log("stream_link_preparation_measured", {
+      title: rec.title, artist: rec.artist,
+      durationMs: Math.round((performance.now() - preparationT0) * 100) / 100,
+      rssBeforeBytes: memoryBefore.rss, rssAfterBytes: memoryAfter.rss,
+      heapBeforeBytes: memoryBefore.heapUsed, heapAfterBytes: memoryAfter.heapUsed,
+    });
     res.set("Cache-Control", "no-store").json({
       url,
       format: f.ext,

@@ -309,6 +309,7 @@ export class TelegramSource {
     this.cache = new CacheManager(this.records, this.songs, {
       dataDir: this.cfg.dataDir, config: cacheConfigFromEnv(), limitFallback: () => envLimit,
       stateDocs: { save: (tag, text) => this.saveStateDoc(tag, text), load: (tag) => this.loadStateDoc(tag) },
+      measure: (event, details) => recordActivity("cache", event, details),
     });
     this._bytes = 0; // combined size of all indexed songs
     this._changed = new Set();

@@ -19,7 +19,7 @@ const makeRec = (i, over = {}) => {
 };
 
 /** Controllable clock, memory reading and store. `kind` is "sqlite" or "memory". */
-function rig({ n = 300, kind = "sqlite", config = {}, extra = [], memory = null } = {}) {
+function rig({ n = 300, kind = "sqlite", config = {}, extra = [], memory = null, measure = null } = {}) {
   const dir = tmp();
   const store = createIndexStore(dir, kind);
   assert.equal(store.kind, kind);
@@ -30,10 +30,40 @@ function rig({ n = 300, kind = "sqlite", config = {}, extra = [], memory = null 
   const clock = { t: 1_800_000_000_000 };
   const mem = memory || { used: 100 * MB, limit: 512 * MB };
   const monitor = new MemoryMonitor({ readContainer: async () => ({ workingSetBytes: mem.used, limitBytes: mem.limit, scope: "test" }), safetyPercent: () => 0, thresholds: () => mgr.cfg.memory, now: () => clock.t });
-  const mgr = new CacheManager(store.records, store.songs, { dataDir: dir, monitor, now: () => clock.t, config: { logLevel: "quiet", ...config }, stateDocs: null });
+  const mgr = new CacheManager(store.records, store.songs, { dataDir: dir, monitor, now: () => clock.t, config: { logLevel: "quiet", ...config }, stateDocs: null, measure });
   return { dir, store, mgr, clock, mem, total: n + extra.length };
 }
 const stream = (mgr, id, times = 1) => { for (let i = 0; i < times; i++) mgr.streamResult(id, { bytesSent: 30_000_000, expectedBytes: 30_000_000, completed: true }); };
+test("measured search and stream lookup report mode, tier, duration and memory", async () => {
+  const measurements = [];
+  const { mgr } = rig({ measure: (event, details) => measurements.push({ event, details }) });
+  const result = await mgr.search("Song 42");
+  assert.equal(result.tier, "cold");
+  mgr.lookup("1_42");
+  assert.deepEqual(measurements.map((x) => x.event), ["cache_search_measured", "cache_lookup_measured"]);
+  for (const { details } of measurements) {
+    assert.equal(details.mode, "ON");
+    assert.ok(details.durationMs >= 0);
+    assert.ok(details.rssBeforeBytes > 0);
+    assert.ok(details.rssAfterBytes > 0);
+    assert.ok(details.heapAfterBytes > 0);
+    assert.ok(details.cacheBytes >= 0);
+  }
+  assert.equal(measurements[0].details.tier, "cold");
+  assert.equal(measurements[1].details.tier, "warm");
+});
+
+test("disabled cache measurements identify OFF mode and direct Cold lookups", async () => {
+  const measurements = [];
+  const { mgr } = rig({ config: { enabled: false }, measure: (event, details) => measurements.push({ event, details }) });
+  const result = await mgr.search("Song 42");
+  assert.equal(result.tier, "cold");
+  mgr.lookup("1_42");
+  assert.equal(measurements.length, 2);
+  assert.ok(measurements.every(({ details }) => details.mode === "OFF" && details.tier === "cold"));
+  assert.ok(measurements.every(({ details }) => details.durationMs >= 0 && details.rssAfterBytes > 0));
+});
+
 
 for (const kind of ["sqlite", "memory"]) {
   test(`[${kind}] lookup walks Cold -> Warm and the record is served from memory afterwards`, () => {
