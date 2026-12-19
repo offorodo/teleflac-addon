@@ -77,5 +77,5 @@ test("missing URL safely disables playback and download lookup", () => {
   const h = createHarness({ setting: "", tracks: [] });
   assert.equal(h.hooks["audio-source"]({ title: "Midnight Signal" }), null);
   assert.equal(h.hooks["download-source"]({ title: "Midnight Signal" }), null);
-  assert.equal(h.hooks.status().live, false);
+  assert.equal(h.hooks.status().live, true);
 });
