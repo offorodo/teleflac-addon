@@ -21,6 +21,8 @@ function setBounded(map, key, value, max) {
   map.set(key, value);
   while (map.size > max) map.delete(map.keys().next().value);
 }
+const CHUNK_TTL_MS = 30_000, CHUNK_CACHE_MAX = 48; // 12 MB of recently fetched chunks, shared by overlapping requests
+const READ_AHEAD_SECONDS = 12, READ_AHEAD_MIN = 2, READ_AHEAD_MAX = 8, READ_AHEAD_DEFAULT = 4;
 const REQ = 256 * 1024; // multiple of 4096 and a divisor of 1 MiB, as upload.getFile requires
 const MIMES = new Map(); // intern repeated mime strings: saves memory across 200k records
 const AUDIO_EXT = /\.(flac|mp3|m4a|aac|wav|aiff?|ogg|opus|wma|alac)$/i;
@@ -298,6 +300,7 @@ export class TelegramSource {
     this.peers = new Map(); // peerId -> input entity
     this.msgCache = new Map(); // id -> {msg, at}
     this.liveCache = new Map(); // normalized query -> {ids, at}
+    this.chunkCache = new Map(); // "<id>:<offset>" -> {promise, at}
     this.ready = false;
     this.indexedOnce = false; // true after the first full index pass, so the song count is trustworthy
     this.readyPromise = new Promise((r) => (this._resolveReady = r));
@@ -1174,9 +1177,9 @@ export class TelegramSource {
     catch (e) { logEvent("cache_search_fallback", { error: e.message }, true); return { rows: this.searchLocalLegacy(q), nextCursor: null }; }
   }
 
-  async search(q) {
-    logEvent("search_local_started", { query: q, songs: this.records.size });
-    let rows = (await this.searchPage(q)).rows;
+  async search(q, { skipLocal = false } = {}) {
+    if (!skipLocal) logEvent("search_local_started", { query: q, songs: this.records.size });
+    let rows = skipLocal ? [] : (await this.searchPage(q)).rows;
     if (rows.length) {
       logEvent("search_local_found", { query: q, count: rows.length });
       return rows;
@@ -1264,53 +1267,86 @@ export class TelegramSource {
     return msg;
   }
 
-  /** Inclusive byte range [start, end] of the original file, no transcoding. */
+  /**
+   * One Telegram chunk. Identical requests in flight share one download, and recently fetched chunks are reused for a
+   * short time, so overlapping player ranges and two listeners on the same song cost one Telegram request.
+   */
+  chunk(rec, ctx, off) {
+    const key = rec.id + ":" + off, hit = this.chunkCache.get(key);
+    if (hit && Date.now() - hit.at < CHUNK_TTL_MS) return hit.promise;
+    const promise = this.fetchChunk(rec, ctx, off);
+    setBounded(this.chunkCache, key, { promise, at: Date.now() }, CHUNK_CACHE_MAX);
+    promise.catch(() => { if (this.chunkCache.get(key)?.promise === promise) this.chunkCache.delete(key); });
+    return promise;
+  }
+
+  async fetchChunk(rec, ctx, off) {
+    let lastError, refreshed = false;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const res = await this.client.invokeWithSender(
+          new Api.upload.GetFile({ location: ctx.info.location, offset: bigInt(off), limit: REQ }), ctx.sender);
+        return res.bytes;
+      } catch (e) {
+        lastError = e;
+        if (e.newDc) {
+          logEvent("telegram_file_dc_changed", { title: rec.title, dc: e.newDc });
+          try { ctx.sender = await this.client.getSender(e.newDc); } catch (senderError) { lastError = senderError; }
+        } else if (!refreshed && /FILE_REFERENCE/.test(String(e.errorMessage || e.message))) {
+          // Expired file reference: reload the message once and carry on, instead of failing the stream.
+          refreshed = true; attempt--;
+          this.msgCache.delete(rec.id);
+          try { ctx.info = utils.getFileInfo((await this.message(rec)).media); } catch (refreshError) { lastError = refreshError; break; }
+        } else if (attempt < 3) {
+          logEvent("telegram_file_chunk_retry", { title: rec.title, offset: off, attempt, error: e.message });
+          await new Promise((resolve) => setTimeout(resolve, 400 * attempt));
+          try {
+            if (!this.client.connected) await this.client.connect();
+            ctx.sender = await this.client.getSender(ctx.info.dcId);
+          } catch (reconnectError) { lastError = reconnectError; }
+        }
+      }
+    }
+    logEvent("telegram_file_chunk_failed", { title: rec.title, offset: off, error: lastError.message }, true);
+    this.msgCache.delete(rec.id); // stale file reference: next request refetches the message
+    throw lastError;
+  }
+
+  /**
+   * Inclusive byte range [start, end] of the original file, no transcoding. Chunks are fetched ahead of the listener
+   * (about 12 s of audio, bounded) and only as playback advances, so a song is never downloaded in full unless it is played.
+   */
   async *stream(id, start, end) {
     const rec = this.cache.peek(id);
     if (!rec) return;
     const msg = await this.message(rec);
-    const info = utils.getFileInfo(msg.media);
-    let sender = await this.client.getSender(info.dcId);
-    let off = start - (start % REQ);
-    while (off <= end) {
-      let res;
-      let lastError;
-      for (let attempt = 1; attempt <= 3; attempt++) {
-        try {
-          res = await this.client.invokeWithSender(
-            new Api.upload.GetFile({ location: info.location, offset: bigInt(off), limit: REQ }), sender);
-          lastError = null;
-          break;
-        } catch (e) {
-          lastError = e;
-          if (e.newDc) {
-            logEvent("telegram_file_dc_changed", { title: rec.title, dc: e.newDc });
-            try { sender = await this.client.getSender(e.newDc); }
-            catch (senderError) { lastError = senderError; }
-          } else if (attempt < 3) {
-            logEvent("telegram_file_chunk_retry", { title: rec.title, offset: off, attempt, error: e.message });
-            await new Promise((resolve) => setTimeout(resolve, 400 * attempt));
-            try {
-              if (!this.client.connected) await this.client.connect();
-              sender = await this.client.getSender(info.dcId);
-            } catch (reconnectError) {
-              lastError = reconnectError;
-            }
-          }
-        }
+    const ctx = { info: utils.getFileInfo(msg.media), sender: null };
+    ctx.sender = await this.client.getSender(ctx.info.dcId);
+    const bytesPerSec = rec.duration > 0 && rec.size > 0 ? rec.size / rec.duration : 0;
+    const ahead = bytesPerSec ? Math.min(READ_AHEAD_MAX, Math.max(READ_AHEAD_MIN, Math.ceil((bytesPerSec * READ_AHEAD_SECONDS) / REQ))) : READ_AHEAD_DEFAULT;
+    const first = start - (start % REQ);
+    const pending = [];
+    let next = first;
+    const fill = () => {
+      while (next <= end && pending.length <= ahead) {
+        const off = next, p = this.chunk(rec, ctx, off);
+        p.catch(() => {}); // a read-ahead the listener never reaches must not become an unhandled rejection
+        pending.push({ off, p });
+        next += REQ;
       }
-      if (lastError) {
-        logEvent("telegram_file_chunk_failed", { title: rec.title, offset: off, error: lastError.message }, true);
-        this.msgCache.delete(rec.id); // stale file reference: next request refetches the message
-        throw lastError;
+    };
+    try {
+      fill();
+      while (pending.length) {
+        const { off, p } = pending.shift();
+        const buf = await p;
+        fill(); // keep the window full as playback advances
+        if (!buf?.length) return;
+        const from = Math.max(start - off, 0);
+        const to = Math.min(end - off + 1, buf.length);
+        if (to > from) yield buf.subarray(from, to);
+        if (buf.length < REQ) return;
       }
-      const buf = res.bytes;
-      if (!buf?.length) return;
-      const from = Math.max(start - off, 0);
-      const to = Math.min(end - off + 1, buf.length);
-      if (to > from) yield buf.subarray(from, to);
-      if (buf.length < REQ) return;
-      off += REQ;
-    }
+    } finally { pending.length = 0; }
   }
 }
