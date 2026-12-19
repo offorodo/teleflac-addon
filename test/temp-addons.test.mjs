@@ -400,7 +400,7 @@ test("temporary addon service, resource mode and permanent expiry are validated 
   assert.equal(store.get(full.addon.id).bytesUsed, 10 * GB); assert.equal(store.linkTtlSeconds(store.get(full.addon.id), 3600), 3600);
   const eclipse = store.create({ name: "Eclipse guest", service: "eclipse", resourceMode: "full", noExpiry: true });
   assert.equal(eclipse.addon.service, "eclipse");
-  assert.throws(() => store.create({ name: "bad service", service: "other", resourceMode: "full", noExpiry: true }), /BitChord, Mochy, LastWave or Eclipse/);
+  assert.throws(() => store.create({ name: "bad service", service: "other", resourceMode: "full", noExpiry: true }), /BitChord, Mochy, LastWave, Eclipse or Revera/);
   assert.throws(() => store.create({ name: "bad mode", service: "mochy", resourceMode: "unlimited", noExpiry: true }), /limited or full/);
 });
 
