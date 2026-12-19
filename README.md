@@ -160,9 +160,9 @@ TeleFLAC's **Temporary addons** tab supports these service formats:
 | **Mochy** | Temporary addon endpoint formatted for Mochy. |
 | **LastWave** | Temporary addon endpoint formatted for LastWave. |
 | **Eclipse Music** | Eclipse-compatible manifest with search and stream operations, track results and stream metadata. |
-| **Revera (Myspoti)** | Requires the separate [TeleFLAC Revera extension](revera-extension/README.md). Paste the generated Manifest URL into its extension settings and adjust Revera's playback source order if you want TeleFLAC tried first. |
+| **Revera (Myspoti)** <br> *Experimental* | Experimental compatibility via the separate [TeleFLAC Revera extension](revera-extension/README.md). Paste the generated Manifest URL into its extension settings and adjust Revera's playback source order if you want TeleFLAC tried first. |
 
-All temporary service links use TeleFLAC's Telegram search and playback system and can inherit their own expiry, bandwidth allowance, device limit and revocation controls. Revera uses its extension to match selected tracks and can also provide FLAC, M4A and MP3 download sources.
+All temporary service links use TeleFLAC's Telegram search and playback system and can inherit their own expiry, bandwidth allowance, device limit and revocation controls. **Revera compatibility is experimental** and may be less reliable or change as the integration evolves. It uses its extension to match selected tracks and can also provide FLAC, M4A and MP3 download sources.
 
 **Known limitations:** Eclipse album/artist/catalog browsing and ISRC resolution aren't currently supported because the Telegram index lacks enough verified metadata. Revera doesn't provide album/artist catalog browsing or playlists, and only returns matches when the track title matches confidently (artist and duration help reduce false matches).
 
