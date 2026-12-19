@@ -4,6 +4,22 @@
 
 const css = `
 #cachemgr,#cacheOverview{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;color:#1d1d1f}
+#cacheOverview .co-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-top:14px}
+#cacheOverview .co-kpis>div{padding:10px 12px;border-radius:12px;background:#f5f5f7}
+#cacheOverview .co-kpis b{display:block;font-size:19px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+#cacheOverview .co-kpis span{font-size:11.5px;color:#6e6e73}
+#cacheOverview .co-tiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-top:16px}
+#cacheOverview .co-th{display:flex;align-items:center;gap:8px}
+#cacheOverview .co-th b{margin-left:auto;font-size:17px;font-variant-numeric:tabular-nums}
+#cacheOverview .co-dot{width:9px;height:9px;border-radius:50%}
+#cacheOverview .co-dot.hot,#cacheOverview .co-bar i.hot{background:#ff6a3d}
+#cacheOverview .co-dot.warm,#cacheOverview .co-bar i.warm{background:#f5a524}
+#cacheOverview .co-dot.cold,#cacheOverview .co-bar i.cold{background:#7f9cc7}
+#cacheOverview .co-bar{height:8px;border-radius:99px;background:#ececf0;margin:8px 0 4px;overflow:hidden}
+#cacheOverview .co-bar i{display:block;height:100%;width:0;border-radius:99px;transition:width .5s}
+#cacheOverview .co-pct{font-size:11.5px;color:#6e6e73}
+#cacheOverview .co-tier p{margin:6px 0 0;font-size:12.5px;line-height:1.45;color:#515154}
+#cacheOverview .co-note{margin:14px 0 0;font-size:12.5px;color:#6e6e73}
 .cm-badge{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:4px 12px;font-size:12px;font-weight:600;background:#f5f5f7;color:#6e6e73}
 .cm-badge:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
 .cm-normal{background:#eaf7ee;color:#248a3d}.cm-elevated{background:#fff6e5;color:#b25000}
@@ -111,7 +127,7 @@ const sectionHtml = `
 </details>
 </section>`;
 
-const overviewHtml = "<div class=\"card panel\" id=\"cacheOverview\" aria-label=\"Cache manager overview\"><div class=\"sectionhead\"><div><strong>Cache manager</strong><p class=\"sub\" id=\"coHeadline\">Loading&hellip;</p></div><button class=\"quiet\" data-goto=\"cachemgr\">Open tab &rarr;</button></div><div class=\"cm-strip\"><div><span>Kept in memory</span><b id=\"coCached\">&mdash;</b></div><div><span>Answered instantly</span><b id=\"coRate\">&mdash;</b></div><div><span>Memory</span><b id=\"coState\">&mdash;</b></div></div></div>";
+const overviewHtml = `<div class="card panel" id="cacheOverview" aria-label="Cache manager overview"><div class="sectionhead"><div><strong>Cache manager</strong><p class="sub" id="coHeadline">Loading&hellip;</p></div><button class="quiet" data-goto="cachemgr">Open tab &rarr;</button></div><div class="co-kpis"><div><b id="coTotal">&mdash;</b><span>Songs indexed</span></div><div><b id="coCached">&mdash;</b><span>Kept in memory</span></div><div><b id="coRate">&mdash;</b><span>Answered instantly</span></div><div><b id="coMedian">&mdash;</b><span>Typical search &middot; median</span></div><div><b id="coDisk">&mdash;</b><span>Saved index on disk</span></div></div><div class="co-tiers"><div class="co-tier"><div class="co-th"><span class="co-dot hot"></span><strong>Hot</strong><b id="coHot">&mdash;</b></div><div class="co-bar"><i id="coHotBar" class="hot"></i></div><span class="co-pct" id="coHotPct">&nbsp;</span><p>Frequently played songs, prioritized for fastest access.</p></div><div class="co-tier"><div class="co-th"><span class="co-dot warm"></span><strong>Warm</strong><b id="coWarm">&mdash;</b></div><div class="co-bar"><i id="coWarmBar" class="warm"></i></div><span class="co-pct" id="coWarmPct">&nbsp;</span><p>Recently searched or played songs.</p></div><div class="co-tier"><div class="co-th"><span class="co-dot cold"></span><strong>Cold</strong><b id="coCold">&mdash;</b></div><div class="co-bar"><i id="coColdBar" class="cold"></i></div><span class="co-pct" id="coColdPct">&nbsp;</span><p>Remaining songs, safely stored in the saved index and found on demand.</p></div></div><p class="co-note">Evicting Hot and Warm never removes songs from your library.</p></div>`;
 
 const js = `
 (function(){
@@ -134,16 +150,24 @@ function headline(c){
   if(m.state==="critical")return "Memory is very tight. The cache has shrunk to protect streaming.";
   if(m.state==="pressure")return "Memory is getting full. The cache is dropping rarely used songs.";
   if(m.state==="elevated")return "Memory is fairly full. The cache has stopped growing.";
-  if(p.searches<5)return "Waiting for activity. The cache learns from the songs people search and play.";
+  if(p.searches<5)return "Cache is on \u00b7 "+num(c.catalogue.cached)+" of "+num(c.catalogue.totalIndexedFiles)+" songs kept in memory.";
   return "Working well. "+(p.hitRate==null?"":p.hitRate+"% of searches are answered instantly from memory.");
 }
 function overview(c,head){
   var o=document.getElementById("cacheOverview");if(!o)return;
-  var cat=c.catalogue,p=c.performance,m=c.memory;
+  var cat=c.catalogue,p=c.performance,t=Math.max(1,cat.totalIndexedFiles);
   $("#coHeadline").textContent=head;
-  $("#coCached").textContent=num(cat.cached)+" ("+cat.cachedPercent+"%)";
-  $("#coRate").textContent=p.hitRate==null?"—":p.hitRate+"%";
-  $("#coState").textContent=({normal:"Healthy",elevated:"Fairly full",pressure:"Tight",critical:"Very tight",unmonitored:"Not measured"})[m.state]||m.state;
+  $("#coTotal").textContent=num(cat.totalIndexedFiles);
+  $("#coCached").textContent=num(cat.cached)+" \u00b7 "+cat.cachedPercent+"%";
+  $("#coRate").textContent=p.hitRate==null?"\u2014":p.hitRate+"%";
+  $("#coMedian").textContent=ms(typical(p));
+  $("#coDisk").textContent=fb(cat.indexFileBytes);
+  [["Hot",cat.hot],["Warm",cat.warm],["Cold",cat.cold]].forEach(function(r){
+    var pct=r[1]/t*100;
+    $("#co"+r[0]).textContent=num(r[1]);
+    $("#co"+r[0]+"Pct").textContent=pct.toFixed(pct>0&&pct<10?1:0)+"% of library";
+    $("#co"+r[0]+"Bar").style.width=(r[1]?Math.max(1.5,pct):0)+"%";
+  });
 }
 function render(c){
   var cat=c.catalogue,p=c.performance,m=c.memory;

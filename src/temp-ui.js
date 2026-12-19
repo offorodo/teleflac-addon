@@ -88,14 +88,6 @@ const css = `
 @media(max-width:600px){.ovbig{font-size:28px}}
 `;
 
-const capacityHtml = `
-<div class="card" id="capCard" style="margin-bottom:14px"><div class="sectionhead"><div><strong>Indexing capacity</strong><p class="sub" id="capLabel">Measuring…</p></div><button id="capRefresh" class="quiet">↻ Refresh</button></div>
-<div id="capGrid" class="tmp-grid"></div>
-<div class="track"><div id="capBar" class="bar"></div></div>
-<div class="toolbar"><label class="label" style="margin:0;align-self:center" for="capSafety">Safety margin</label><input id="capSafety" class="input budget" type="number" min="5" max="50" step="1"><span class="sub" style="align-self:center">% of the RAM limit kept free</span><button id="capSave">Save margin</button></div>
-<div id="capNote" class="note"></div></div>`;
-
-
 const overviewHtml = `
 <div class="card panel ovcard" id="tmpOverview" aria-label="Temporary addons overview"><div class="ovhead"><div><strong>Temporary addons</strong><p class="sub">Guest links with their own expiry and bandwidth allowance</p></div><span id="tmpOvStatus" class="ovpill tone-idle">Loading…</span></div>
 <div><div class="ovbig" id="tmpOvActive">—</div><div class="ovbiglabel">Active now</div></div>
@@ -157,26 +149,6 @@ async function loadTempOverview(){
   }catch(e){ovPill($("#tmpOvStatus"),"warn","Unavailable");var n=$("#tmpOvNote");n.hidden=false;n.textContent="Could not load temporary addons: "+e.message;ovHealth("temp","warn","Temporary addons unavailable","Could not load temporary addons: "+e.message)}
 }
 loadTempOverview();
-
-/* ---- indexing capacity ---- */
-async function loadCapacity(){
-  try{
-    var c=await api("capacity");
-    var g=$("#capGrid");g.textContent="";
-    [["Render RAM limit",c.limitBytes==null?"unknown":fmt(c.limitBytes),c.limitSource||""],
-     ["Current RAM usage",fmt(c.usedBytes),c.usedScope==="container"?"container working set":"process only"],
-     ["Current indexed songs",num(c.indexedSongs),""],
-     ["Estimated additional songs",c.available?num(c.additionalSongs):"n/a",c.available?c.label:c.label||""],
-     ["Estimated maximum library",c.available?num(c.maxLibrarySongs):"n/a",c.available?c.label:""],
-     ["Remaining RAM",c.remainingBytes==null?"unknown":fmt(c.remainingBytes),"after safety margin"]].forEach(function(r){g.appendChild(stat(r[0],r[1],r[2]))});
-    var used=c.limitBytes?Math.min(100,c.usedBytes/c.limitBytes*100):0;$("#capBar").style.width=used+"%";
-    $("#capLabel").textContent=c.limitBytes?(c.overBudget?"Over the safety margin: new scans and channel additions are blocked.":"Within the safety margin."):"RAM limit not detected.";
-    $("#capNote").textContent=c.note||"";
-    if(document.activeElement!==$("#capSafety"))$("#capSafety").value=c.safetyPercent;
-  }catch(e){$("#capLabel").textContent="Capacity unavailable: "+e.message}
-}
-$("#capRefresh").onclick=loadCapacity;
-$("#capSave").onclick=async function(){try{await jpost("capacity/safety",{percent:Number($("#capSafety").value)});await loadCapacity()}catch(e){$("#capLabel").textContent=e.message}};
 
 /* ---- temporary addons ---- */
 function badge(s){return el("span",{class:"tmp-badge tmp-"+s,text:s==="exhausted"?"Exhausted":s==="terminated"?"Terminated":s==="expired"?"Expired":"Active"})}
@@ -255,11 +227,10 @@ $("#tmpCreate").onclick=async function(){
     TA.urls[r.addon.id]=r.manifestUrl;showResult(r,"Created");$("#tmpFormCard").hidden=true;$("#tmpName").value="";await loadTemp();
   }catch(e){st.textContent=e.message}finally{btn.disabled=false}
 };
-document.querySelector(".tabs").addEventListener("click",function(e){var b=e.target.closest("button[data-tab]");if(!b)return;if(b.dataset.tab==="overview"||b.dataset.tab==="temporary")loadTempOverview();if(b.dataset.tab==="temporary")loadTemp();if(b.dataset.tab==="sources"){var d=document.getElementById("capDetails");if(d&&d.open)loadCapacity()}});
-document.getElementById("capDetails").addEventListener("toggle",function(e){if(e.target.open)loadCapacity()});
+document.querySelector(".tabs").addEventListener("click",function(e){var b=e.target.closest("button[data-tab]");if(!b)return;if(b.dataset.tab==="overview"||b.dataset.tab==="temporary")loadTempOverview();if(b.dataset.tab==="temporary")loadTemp();});
 setInterval(function(){if(document.hidden)return;var o=document.getElementById("overview");if(o&&o.classList.contains("active"))loadTempOverview()},30000);
-setInterval(function(){if(document.hidden)return;var v=document.getElementById("temporary");if(v&&v.classList.contains("active"))loadTemp();var s=document.getElementById("sources"),d=document.getElementById("capDetails");if(s&&s.classList.contains("active")&&d&&d.open)loadCapacity()},15000);
+setInterval(function(){if(document.hidden)return;var v=document.getElementById("temporary");if(v&&v.classList.contains("active"))loadTemp();},15000);
 })();
 `;
 
-export const TEMP_UI = { css, capacityHtml, overviewHtml, sectionHtml, js, tabButton: '<button class="tab" data-tab="temporary">Temporary addons</button>' };
+export const TEMP_UI = { css, overviewHtml, sectionHtml, js, tabButton: '<button class="tab" data-tab="temporary">Temporary addons</button>' };
