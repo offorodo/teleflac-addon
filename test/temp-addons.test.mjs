@@ -422,6 +422,9 @@ test("temporary LastWave addon implements manifest, search and stream contract",
     const created = await h.admin("temporary", { method: "POST", body: { name: "LastWave guest", service: "lastwave", resourceMode: "limited", expiresAt: new Date(T0 + 3600_000).toISOString(), bandwidthBytes: GB, deviceLimit: 2 } });
     assert.equal(created.status, 201);
     const data = await created.json(), root = data.manifestUrl.replace("manifest.json", "");
+    const preflight = await fetch(root + "search?q=Midnight", { method: "OPTIONS", headers: { "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "x-eclipse-access" } });
+    assert.equal(preflight.status, 204);
+    assert.match(preflight.headers.get("access-control-allow-headers") || "", /X-Eclipse-Access/i);
     const manifestResponse = await fetch(data.manifestUrl);
     assert.equal(manifestResponse.headers.get("access-control-allow-origin"), "*");
     const manifest = await manifestResponse.json();
