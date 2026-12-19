@@ -334,4 +334,7 @@ test("home banner holds the live streaming panel and the activity tab shows Depl
   assert.ok(html.includes("17.4% ON vs 24.8% OFF"),"Cache help must include the reported idle RAM comparison");
   assert.ok(html.includes("0.02 ms vs 2.25 ms OFF"),"Cache help must include the reported search comparison");
   assert.ok(html.includes("0.14% vs 26%"),"Cache help must include the reported CPU comparison");
+  assert.ok(html.includes('id="cmHelp"')&&html.includes("cm-help-table"),"Cache help must show a comparison table");
+  assert.ok(html.includes("cm-help-chart")&&html.includes("cm-help-track"),"Cache help must show a visual RAM comparison");
+  assert.ok(html.includes("pop.innerHTML=b.dataset.infoHtml"),"the authored cache help layout must render in the info popover");
 });
