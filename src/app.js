@@ -333,7 +333,7 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
     if (a.service === "mochy") {
       const domains = [];
       try { if (delivery?.url) domains.push(new URL(delivery.url).hostname); } catch {}
-      return res.set("Cache-Control", "no-store").json({ ...common, id: `teleflac-mochy-${crypto.createHash("sha256").update(a.tokenHash || "").digest("hex").slice(0, 12)}`, description: "Private TeleFLAC Telegram music library", author: "TeleFLAC", domains });
+      return res.set("Cache-Control", "no-store").json({ ...common, id: `teleflac-mochy-${a.id}`, description: "Private TeleFLAC Telegram music library", author: "TeleFLAC", domains });
     }
     res.set("Cache-Control", "no-store").json(common);
   };
