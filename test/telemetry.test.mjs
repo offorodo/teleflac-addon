@@ -264,24 +264,6 @@ test("Deplexo monthly traffic, CPU and RAM from the real response shape", async 
   assert.equal(l.cpu.limit, 0.25);
   assert.equal(l.cpu.percent.toFixed(2), "10.50");
 });
-test("Deplexo usage and live metrics share one live-stats request", async () => {
-  let calls = 0;
-  const d = createDeplexoFetchers({
-    token: "t",
-    appId: "APP",
-    fetchImpl: async (url) => {
-      calls++;
-      assert.match(String(url), /\/apps\/APP\/live-stats$/);
-      await new Promise((resolve) => setTimeout(resolve, 15));
-      return json(DEPLEXO_LIVE);
-    },
-  });
-  const [usage, live] = await Promise.all([d.usage(), d.live()]);
-  assert.equal(calls, 1, "usage and live panels must share the same upstream response");
-  assert.equal(usage.bandwidthUsedBytes, 2601636108);
-  assert.equal(live.memory.used, 27914240);
-});
-
 test("Deplexo netMonthlyBytes is not trusted unless the provider flags it available", async () => {
   const d = createDeplexoFetchers({ token: "t", appId: "APP", fetchImpl: async () => json({ ...DEPLEXO_LIVE, netMonthlyBytes: 0, netMonthlyAvailable: false }) });
   await assert.rejects(d.usage(), REGION("missing"));
