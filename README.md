@@ -152,11 +152,19 @@ Open the manager (`/YOUR-ADDON-SECRET/manage`).
 
 ### Compatibility with other music services
 
-TeleFLAC can now expose temporary guest links as an **Eclipse Music** addon as well as the existing BitChord-compatible addon. In the dashboard's **Temporary addons** tab, choose the service format when creating a link, then use the generated URL in the supported music app.
+TeleFLAC's **Temporary addons** tab supports these service formats:
 
-The Eclipse endpoint provides an Eclipse-compatible manifest and the documented `search` and `stream` operations, including music track results and stream metadata. It uses TeleFLAC's existing Telegram search and playback delivery, and inherits the temporary link's expiry, bandwidth allowance, device limit and revocation controls.
+| Service | Compatibility / how to use it |
+| --- | --- |
+| **BitChord** | Native TeleFLAC addon manifest; paste the generated URL into BitChord's **Settings → Sources → Add an addon**. |
+| **Mochy** | Temporary addon endpoint formatted for Mochy. |
+| **LastWave** | Temporary addon endpoint formatted for LastWave. |
+| **Eclipse Music** | Eclipse-compatible manifest with search and stream operations, track results and stream metadata. |
+| **Revera (Myspoti)** | Requires the separate [TeleFLAC Revera extension](revera-extension/README.md). Paste the generated Manifest URL into its extension settings and adjust Revera's playback source order if you want TeleFLAC tried first. |
 
-Eclipse album/artist/catalog browsing and ISRC resolution are not currently supported because the Telegram library does not contain enough verified metadata for those features. The main TeleFLAC addon and its BitChord setup remain unchanged.
+All temporary service links use TeleFLAC's Telegram search and playback system and can inherit their own expiry, bandwidth allowance, device limit and revocation controls. Revera uses its extension to match selected tracks and can also provide FLAC, M4A and MP3 download sources.
+
+**Known limitations:** Eclipse album/artist/catalog browsing and ISRC resolution aren't currently supported because the Telegram index lacks enough verified metadata. Revera doesn't provide album/artist catalog browsing or playlists, and only returns matches when the track title matches confidently (artist and duration help reduce false matches).
 
 **Temporary addons** tab: generate separate addon links for guests. Each link has its own random token, expiry, bandwidth allowance and optional device limit, and can be terminated or re-issued on its own. The link looks like `https://YOUR-RENDER-URL/temporary/<token>/manifest.json` and contains no part of your main secret, Telegram session or keys. The link is shown once when created (only a SHA-256 fingerprint is stored).
 
