@@ -34,7 +34,7 @@ const managerFormat = (rec) => {
  * secret empty -> routes are open at /manifest.json, /search, /stream/:id   (OPEN_ACCESS=1)
  */
 export function createApp(source, { secret, mediaSecret, publicUrl, version = "1.0.0", delivery = null, deplexoApi = null, telemetry: telemetryOptions = {}, temp: tempOptions = {} }) {
-  if (process.env.DATA_DIR) activity.file = `${process.env.DATA_DIR.replace(/\\/+$/, "")}/activity-v1.json`;
+  if (process.env.DATA_DIR) activity.file = path.join(process.env.DATA_DIR, "activity-v1.json");
   activity.load();
   // delivery = { url, key, ttl }: audio is served by another host and this process never sends audio bytes.
   const renderApiConfig = { token: (process.env.RENDER_API_KEY || "").trim(), serviceId: (process.env.RENDER_SERVICE_ID || "srv-dcf0cu5g1s2s7390ebi0").trim(), ownerId: (process.env.RENDER_OWNER_ID || "tea-dcdeinc9v7es73be6jgg").trim() };
