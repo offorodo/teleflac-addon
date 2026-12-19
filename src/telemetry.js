@@ -326,9 +326,27 @@ const DEPLEXO = "https://deplexo.com/user/api/v1";
 export function createDeplexoFetchers({ token, appId, fetchImpl, map = DEPLEXO_FIELD_MAP, onRaw, allowanceBytes = 100 * 1024 ** 3, cpuLimitCores = 0.25 }) {
   const headers = { Authorization: `Bearer ${token}`, Accept: "application/json" };
   const get = (path) => providerGet(DEPLEXO + path, { headers, fetchImpl, provider: "Deplexo", timeoutMs: 15000 });
+  // Usage and live-resource snapshots are both derived from the same verified live-stats
+  // response. Share the request and a very short result window so parallel dashboard
+  // panels never issue duplicate calls for the same app.
+  let liveStatsInflight = null;
+  let liveStatsValue = null;
+  let liveStatsAt = 0;
+  const liveStats = async ({ force = false } = {}) => {
+    if (!force && liveStatsValue !== null && Date.now() - liveStatsAt < 1000) return liveStatsValue;
+    if (liveStatsInflight) return liveStatsInflight;
+    liveStatsInflight = get(`/apps/${encodeURIComponent(appId)}/live-stats`)
+      .then((raw) => {
+        liveStatsValue = raw;
+        liveStatsAt = Date.now();
+        return raw;
+      })
+      .finally(() => { liveStatsInflight = null; });
+    return liveStatsInflight;
+  };
   return {
     async usage() {
-      const raw = await get(`/apps/${encodeURIComponent(appId)}/live-stats`);
+      const raw = await liveStats();
       if (raw?.netMonthlyAvailable !== true) throw new ProviderError("missing", "Deplexo did not report monthly traffic for this app (netMonthlyAvailable is not true)");
       const r = normalizeDeplexoUsage(raw, map.usage);
       return {
@@ -338,7 +356,7 @@ export function createDeplexoFetchers({ token, appId, fetchImpl, map = DEPLEXO_F
       };
     },
     async live() {
-      const raw = await get(`/apps/${encodeURIComponent(appId)}/live-stats`);
+      const raw = await liveStats();
       onRaw?.("liveStats", raw);
       const r = normalizeDeplexoLive(raw, map.liveStats);
       if (r.cpu && !map.liveStats.cpuLimit) {
