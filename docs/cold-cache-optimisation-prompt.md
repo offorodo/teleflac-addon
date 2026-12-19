@@ -22,8 +22,15 @@ Work on the existing repo `offorodo/teleflac-addon`. Do not rewrite it or create
 5. `prewarm(rows)` after each search (not in Deplexo delivery mode): loads the message and opens the connection for the top 3 results, at most one batch per 1.5 s, skipping cached ones, ignoring failures.
 Simulated results (150 ms Telegram latency): tap after search 361 ms -> 210 ms; tapping during prewarm shares the in-flight lookup (no duplicate); a completely cold tap is unchanged at ~362 ms (two round trips are unavoidable).
 
+## Measurement is now built in (commit 62a5690)
+- Every `search_found`, `search_not_found` and `search_error` log line carries `took ms <n>` (field `tookMs`): server time for the whole `/search` request, including the live-Telegram fallback when the index finds nothing.
+- Every started stream logs `Playback First Audio ... first audio ms <n>` (field `firstAudioMs`): time from the `/media/:id` request to the first audio bytes.
+- Read them from the Render logs (`list_logs` with text "took ms" / "first audio ms"), then compute p50 and p95 per day. Separate searches that hit the local index (small numbers, a few ms) from ones that fell back to Telegram (hundreds of ms or more); a search followed by a `Telegram Search` line is a fallback.
+- Pair `Playback First Audio` with the earlier `Stream Message Loaded` line: if that line appears just before it for the same title, the stream was cold (message lookup needed); if not, it was warm.
+- Deploys restart the service and wipe its disk, so the first searches after a deploy are the true cold-cache case; compare them with searches an hour later.
+
 ## Next, in order of value (each needs a before/after number)
-1. Time real cold search on the production index size (`/search` p50/p95 from logs) before touching it.
+1. Collect at least a day of real `tookMs` and `firstAudioMs` from the logs above and report p50/p95 (cold vs warm) before touching anything else. Only optimise what those numbers show to be slow.
 2. Persist `{dcId, location-independent info}` per recently played track so a restart does not need the message lookup for the first chunk of known tracks (file references expire, so keep the existing refresh-on-expiry path).
 3. Warm the sender for the user's usual data centre at startup.
 4. Tune `READ_AHEAD_SECONDS` using real interruption counts, not guesses.
@@ -32,4 +39,5 @@ Simulated results (150 ms Telegram latency): tap after search 361 ms -> 210 ms; 
 ## Rules
 - Bounded memory and bounded Telegram calls (watch FloodWait). No unbounded caches or loops.
 - Never download whole songs unless they are being played.
-- Report: search p50/p95, time to first audio (cold and warm), pauses per minute, bytes fetched vs played, concurrent-stream success, with the method used (real vs simulated).
+- Report: search p50/p95 (`tookMs`), time to first audio (`firstAudioMs`, cold and warm), pauses per minute, bytes fetched vs played, concurrent-stream success, with the method used (real vs simulated).
+- Render bandwidth counts data leaving the service. Restores after a deploy download snapshots (not counted); snapshot exports and uploads are. Do not add exports or periodic uploads.
