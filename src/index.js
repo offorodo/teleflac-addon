@@ -3,6 +3,7 @@ import { createApp } from "./app.js";
 import { TelegramSource } from "./telegram.js";
 import { MIN_KEY_LENGTH } from "./token.js";
 import { startBackup } from "./backup/boot.js";
+import { activity, recordActivity } from "./activity.js";
 
 // Optional split deployment: with both set, BitChord fetches audio from DELIVERY_URL instead of from here.
 const deliveryUrl = (process.env.DELIVERY_URL || "").trim().replace(/\/+$/, "");
@@ -43,6 +44,7 @@ if (!openAccess && secret.length < 16) { console.error("[CONFIG ERROR] ADDON_SEC
 const mediaSecret = process.env.MEDIA_SECRET ||
   crypto.createHmac("sha256", secret || need("TG_SESSION")).update("bitchord-telegram-media").digest("hex");
 
+recordActivity("render", "startup_connecting", {});
 const source = new TelegramSource({
   apiId: Number(need("TG_API_ID")),
   apiHash: need("TG_API_HASH"),
@@ -68,6 +70,7 @@ app.locals.capacity.sample({ force: true }).catch(() => {}); // baseline memory 
 for (const sig of ["SIGTERM", "SIGINT"]) {
   process.once(sig, async () => {
     try { await Promise.race([Promise.allSettled([app.locals.flushTempAddons(), app.locals.flushCache?.()]), new Promise((r) => setTimeout(r, 8000))]); } catch {}
+    activity.persist(true); clearInterval(activityFlush);
     process.exit(0);
   });
 }
@@ -79,9 +82,12 @@ app.listen(port, () => {
   app.locals.warmTelemetry?.().catch((e) => console.error("[Telemetry] startup sync failed", e.message));
 });
 source.start().then(() => {
+  recordActivity("render", "startup_ready", { channels: source.listChannels?.().length || 0, songs: source.size || 0 });
   console.log("[Addon Ready] Telegram music source initialized");
   app.locals.initTempAddons();
   startBackup({ source, app }).catch((e) => console.error("[Backup] could not start; the addon is unaffected:", e.message));
   const host = publicUrl || "https://<your-service>.onrender.com";
   console.log(`[Addon] BitChord manifest: ${host}${openAccess ? "" : "/<ADDON_SECRET>"}/manifest.json`);
-}).catch((e) => { console.error("[Startup Failed]", e.message); process.exit(1); });
+}).catch((e) => { recordActivity("render", "startup_failed", { error: e.message }, true); activity.persist(true); console.error("[Startup Failed]", e.message); process.exit(1); });
+const activityFlush = setInterval(() => activity.persist(), 30_000);
+activityFlush.unref();

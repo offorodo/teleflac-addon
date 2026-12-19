@@ -1,3 +1,4 @@
+import { recordActivity } from "../activity.js";
 // Cache event log: a fixed-size ring for the dashboard plus optional console output.
 // Only whitelisted, non-secret fields are ever stored or printed (song and artist labels, counts, timings, states).
 // Telegram credentials, session strings, links and tokens never pass through here.
@@ -26,6 +27,7 @@ export class EventLog {
     this.ring.push(event);
     if (this.ring.length > this.max) this.ring.splice(0, this.ring.length - this.max);
     this.counts.set(type, (this.counts.get(type) || 0) + 1);
+    recordActivity("cache", type, { ...safe, level: "info" }, Boolean(safe.error));
     const level = this.level();
     if (level === "verbose" || (level === "events" && NOTABLE.has(type))) this.out(this.format(event));
     return event;
