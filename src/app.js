@@ -309,7 +309,35 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
     const v = syncs.render.resources.snapshot().value?.memory?.limit;
     return typeof v === "number" && v > 0 ? v : null;
   };
+
   const tempManifestUrl = (req, token) => `${base(req)}/temporary/${token}/manifest.json`;
+  // LastWave displays the real FLAC sample rate and bit depth. Read STREAMINFO once per track
+  // when available; never infer Hi-Res from the extension or bitrate.
+  const lastWaveMetadata = new Map();
+  const readLastWaveMetadata = async (rec) => {
+    if (lastWaveMetadata.has(rec.id)) return lastWaveMetadata.get(rec.id);
+    const result = {};
+    if (String(formatInfo(rec.fileName, rec.mime).ext).toLowerCase() === "flac") {
+      try {
+        let header = Buffer.alloc(0);
+        for await (const chunk of source.stream(rec.id, 0, 41)) {
+          header = Buffer.concat([header, chunk]);
+          if (header.length >= 42) break;
+        }
+        if (header.length >= 42 && header.subarray(0, 4).toString("ascii") === "fLaC" &&
+            (header[4] & 0x7f) === 0 && header.readUIntBE(5, 3) === 34) {
+          const packed = header.readBigUInt64BE(18);
+          const sampleRate = Number(packed >> 44n);
+          const bitDepth = Number((packed >> 36n) & 0x1fn) + 1;
+          if (sampleRate >= 8000 && sampleRate <= 384000) result.sampleRate = sampleRate;
+          if (bitDepth >= 4 && bitDepth <= 32) result.bitDepth = bitDepth;
+        }
+      } catch (e) { log("lastwave_metadata_unavailable", { title: rec.title, error: e.message }); }
+    }
+    if (lastWaveMetadata.size >= 512) lastWaveMetadata.clear();
+    lastWaveMetadata.set(rec.id, result);
+    return result;
+  };
   const tempFail = (res, reason) => {
     res.set("Cache-Control", "no-store");
     if (reason === "unavailable") return res.set("Retry-After", "10").status(503).json({ error: "starting" });
@@ -335,6 +363,9 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
       try { if (delivery?.url) domains.push(new URL(delivery.url).hostname); } catch {}
       return res.set("Cache-Control", "no-store").json({ ...common, id: `teleflac-mochy-${a.id}`, description: "Private TeleFLAC Telegram music library", author: "TeleFLAC", domains });
     }
+    if (a.service === "lastwave") {
+      return res.set("Cache-Control", "no-store").json({ id: `teleflac-lastwave-${a.id}`, name: a.name, version, resources: ["search", "stream"] });
+    }
     res.set("Cache-Control", "no-store").json(common);
   };
   const tempStreamInfo = async (req, res) => {
@@ -356,7 +387,22 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
       if (a.bandwidthLimit !== null && a.bytesUsed >= a.bandwidthLimit) return tempFail(res, "exhausted");
       url = `${base(req)}/temporary/${req.params.token}/media/${encodeURIComponent(rec.id)}`;
     }
-    res.set("Cache-Control", "no-store").json(req.temp?.service === "mochy" ? { url, format: f.ext, codec: f.codec, quality: f.lossless ? "LOSSLESS" : "HIGH", encrypted: false } : {
+    if (a.service === "mochy") {
+      return res.set("Cache-Control", "no-store").json({ url, format: f.ext, codec: f.codec, quality: f.lossless ? "LOSSLESS" : "HIGH", encrypted: false });
+    }
+    if (a.service === "lastwave") {
+      const metadata = await readLastWaveMetadata(rec);
+      const isLossless = Boolean(f.lossless);
+      const isHiRes = isLossless && ((metadata.bitDepth || 0) > 16 || (metadata.sampleRate || 0) > 44100);
+      return res.set("Cache-Control", "no-store").json({
+        url, format: f.ext, codec: f.codec || f.ext, container: f.container || f.ext,
+        ...(metadata.sampleRate ? { sampleRate: metadata.sampleRate } : {}),
+        ...(isLossless && metadata.bitDepth ? { bitDepth: metadata.bitDepth } : {}),
+        quality: isLossless ? (isHiRes ? "Hi-Res Lossless" : "Lossless") : "High",
+        encrypted: false, ...(bitrate ? { bitrate } : {}),
+      });
+    }
+    res.set("Cache-Control", "no-store").json({
       url, format: f.ext, quality: `${f.ext.toUpperCase()}${bitrate ? ` · ${Math.round(bitrate / 1000)} kbps` : ""}`,
       codec: f.codec, container: f.container, manifest: "none", encrypted: false, bitrate,
     });
@@ -640,6 +686,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
         tracks: rows.map((r) => {
           const f = formatInfo(r.fileName, r.mime);
           if (req.temp?.service === "mochy") return { id: r.id, title: r.title, artist: r.artist || undefined, album: r.album || undefined, duration: r.duration || undefined, codec: f.codec, quality: f.lossless ? "LOSSLESS" : "HIGH" };
+          if (req.temp?.service === "lastwave") return { id: r.id, title: r.title, artist: r.artist || undefined, album: r.album || undefined, duration: r.duration || undefined, format: f.ext, audioQuality: f.lossless ? "LOSSLESS" : "HIGH" };
           return { id: r.id, title: r.title, artist: r.artist || undefined, duration: r.duration || undefined, format: f.ext, audioQuality: f.lossless ? "LOSSLESS" : "HIGH" };
         }),
         ...(paged ? { nextCursor } : {}),
@@ -820,6 +867,13 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
     return { rows:heap.slice(offset,offset+limit).map(({order,rec,...row})=>row), total, channels };
   };
 
+  app.use("/temporary/:token", (req, res, next) => {
+    res.set("Access-Control-Allow-Origin", "*");
+    res.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+    res.set("Access-Control-Allow-Headers", "Range, Content-Type");
+    if (req.method === "OPTIONS") return res.status(204).end();
+    next();
+  });
   app.get("/temporary/:token/manifest.json", tempAuth({ devices: true }), tempManifest);
   app.get("/temporary/:token/search", tempAuth({ devices: true }), search);
   app.get("/temporary/:token/stream/:id", tempAuth({ devices: true }), tempStreamInfo);
