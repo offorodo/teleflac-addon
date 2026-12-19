@@ -490,6 +490,8 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
       if (!target) { log("playback_not_found", { reason: "the track's source is no longer configured" }); return notFound(res); }
       return res.set({ "Cache-Control": "no-store", Location: target }).status(302).end();
     }
+    const playT0 = Date.now();
+    let firstAudioLogged = false;
     log("playback_started", { title: rec.title, artist: rec.artist, size: rec.size, range: req.headers.range || "full", method: req.method });
     if (req.method !== "HEAD") traffic.streamRequests++;
  
@@ -521,6 +523,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
     try {
       for await (const chunk of streamResumable(rec, start, end, () => closed)) {
         if (closed) break;
+        if (!firstAudioLogged) { firstAudioLogged = true; log("playback_first_audio", { title: rec.title, artist: rec.artist, firstAudioMs: Date.now() - playT0 }); }
         bytesSent += chunk.length;
         traffic.bytesServed += chunk.length;
         const percent = Math.min(100, Math.floor((bytesSent / expectedBytes) * 100));
@@ -582,6 +585,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
     if (!q) return res.json({ tracks: [] });
     if (!(await waitReady(res))) return;
     log("search_started", { query: q });
+    const searchT0 = performance.now();
     traffic.searchRequests++;
     try {
       const paged = req.query.limit !== undefined || req.query.cursor !== undefined;
@@ -592,7 +596,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
         if (!rows.length && !cursor) rows = await source.search(q, { skipLocal: true }); // live-Telegram fallback only: the local index was just searched
       } else rows = await source.search(q);
       if (!delivery) source.prewarm?.(rows); // streaming is served from here: have the top results ready to play
-      log(rows.length ? "search_found" : "search_not_found", { query: q, count: rows.length, tracks: rows.map(r => ({ id: r.id, title: r.title, artist: r.artist, size: r.size })) });
+      log(rows.length ? "search_found" : "search_not_found", { query: q, count: rows.length, tookMs: Math.round(performance.now() - searchT0), tracks: rows.map(r => ({ id: r.id, title: r.title, artist: r.artist, size: r.size })) });
       res.set("Cache-Control", "no-store").json({
         tracks: rows.map((r) => {
           const f = formatInfo(r.fileName, r.mime);
@@ -608,7 +612,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
         ...(paged ? { nextCursor } : {}),
       });
     } catch (e) {
-      log("search_error", { query: q, error: e.message }, true);
+      log("search_error", { query: q, tookMs: Math.round(performance.now() - searchT0), error: e.message }, true);
       res.status(502).json({ tracks: [], error: "telegram unavailable" });
     }
   };
