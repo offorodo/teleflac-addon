@@ -244,7 +244,7 @@ function showResult(r,title){
   box.appendChild(el("div",{class:"tmp-url",text:r.manifestUrl}));
   var b=el("button",{class:"primary",text:"Copy URL"});b.onclick=function(){copy(r.manifestUrl,b)};
   box.appendChild(b);
-  box.appendChild(el("p",{class:"sub",text:(a.service==="mochy"?"Mochy":"BitChord")+" · "+(a.resourceMode==="full"?"Full resources":"Limited resources")+" · Expires "+when(a.expiresAt)+" · allowance "+(a.bandwidth.limit==null?"unlimited":fmt(a.bandwidth.limit))+" · "+(a.devices.limit?a.devices.limit+" devices":"no device limit")}));
+  box.appendChild(el("p",{class:"sub",text:(a.service==="mochy"?"Mochy":a.service==="lastwave"?"LastWave":"BitChord")+" · "+(a.resourceMode==="full"?"Full resources":"Limited resources")+" · Expires "+when(a.expiresAt)+" · allowance "+(a.bandwidth.limit==null?"unlimited":fmt(a.bandwidth.limit))+" · "+(a.devices.limit?a.devices.limit+" devices":"no device limit")}));
   box.appendChild(el("div",{class:"tmp-warn",text:"This URL is a private access credential. Share it only with people you trust. It is shown only now: just a fingerprint is stored, so it cannot be displayed again. If it is lost or leaked, use New link or Terminate."}));
 }
 function syncTempForm(){var full=$("#tmpResourceMode").value==="full";$("#tmpLimits").hidden=full;$("#tmpExpiryField").hidden=$("#tmpExpiryMode").value==="permanent"}
