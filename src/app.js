@@ -329,14 +329,13 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
   };
   const tempManifest = (req, res) => {
     const a = req.temp;
-    res.set("Cache-Control", "no-store").json({
-      id: `app.teleflac.guest.${crypto.createHash("sha256").update(a.tokenHash || "").digest("hex").slice(0, 10)}`,
-      name: a.name,
-      version,
-      resources: ["search", "stream"],
-      allowDownloads: 0,
-      checkValidLossless: 0,
-    });
+    const common = { id: `app.teleflac.guest.${crypto.createHash("sha256").update(a.tokenHash || "").digest("hex").slice(0, 10)}`, name: a.name, version, resources: ["search", "stream"], allowDownloads: 0, checkValidLossless: 0 };
+    if (a.service === "mochy") {
+      const domains = [];
+      try { if (delivery?.url) domains.push(new URL(delivery.url).hostname); } catch {}
+      return res.set("Cache-Control", "no-store").json({ ...common, id: `teleflac-mochy-${crypto.createHash("sha256").update(a.tokenHash || "").digest("hex").slice(0, 12)}`, description: "Private TeleFLAC Telegram music library", author: "TeleFLAC", domains });
+    }
+    res.set("Cache-Control", "no-store").json(common);
   };
   const tempStreamInfo = async (req, res) => {
     if (!(await waitReady(res))) return;
@@ -354,10 +353,10 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
       if (!url) return notFound(res);
       if (!tempStore.chargeGrant(a, rec.size).ok) return res.set("Cache-Control", "no-store").status(403).json({ error: "bandwidth_exceeded", message: "Not enough bandwidth allowance left for this track." });
     } else {
-      if (a.bytesUsed >= a.bandwidthLimit) return tempFail(res, "exhausted");
+      if (a.bandwidthLimit !== null && a.bytesUsed >= a.bandwidthLimit) return tempFail(res, "exhausted");
       url = `${base(req)}/temporary/${req.params.token}/media/${encodeURIComponent(rec.id)}`;
     }
-    res.set("Cache-Control", "no-store").json({
+    res.set("Cache-Control", "no-store").json(req.temp?.service === "mochy" ? { url, format: f.ext, codec: f.codec, quality: f.lossless ? "LOSSLESS" : "HIGH", encrypted: false } : {
       url, format: f.ext, quality: `${f.ext.toUpperCase()}${bitrate ? ` · ${Math.round(bitrate / 1000)} kbps` : ""}`,
       codec: f.codec, container: f.container, manifest: "none", encrypted: false, bitrate,
     });
@@ -640,14 +639,8 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
       res.set("Cache-Control", "no-store").json({
         tracks: rows.map((r) => {
           const f = formatInfo(r.fileName, r.mime);
-          return {
-            id: r.id,
-            title: r.title,
-            artist: r.artist || undefined,
-            duration: r.duration || undefined,
-            format: f.ext,
-            audioQuality: f.lossless ? "LOSSLESS" : "HIGH",
-          };
+          if (req.temp?.service === "mochy") return { id: r.id, title: r.title, artist: r.artist || undefined, album: r.album || undefined, duration: r.duration || undefined, codec: f.codec, quality: f.lossless ? "LOSSLESS" : "HIGH" };
+          return { id: r.id, title: r.title, artist: r.artist || undefined, duration: r.duration || undefined, format: f.ext, audioQuality: f.lossless ? "LOSSLESS" : "HIGH" };
         }),
         ...(paged ? { nextCursor } : {}),
       });
@@ -1182,7 +1175,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
     app.get("/:secret/admin/temporary", guard, tempAdmin(async (_req, res) => res.json({ ready: tempStore.ready, loadError: tempStore.loadError ? "Saved state could not be read yet" : null, mode: tempMode, summary: tempStore.summary(), addons: tempStore.list() })));
     app.post("/:secret/admin/temporary", guard, tempAdmin(async (req, res) => {
       const b = req.body || {};
-      const { addon, token } = tempStore.create({ name: b.name, expiresAt: b.expiresAt, bandwidthBytes: b.bandwidthBytes, deviceLimit: b.deviceLimit });
+      const { addon, token } = tempStore.create({ name: b.name, expiresAt: b.expiresAt, bandwidthBytes: b.bandwidthBytes, deviceLimit: b.deviceLimit, service: b.service, resourceMode: b.resourceMode, noExpiry: b.noExpiry });
       res.status(201).json({ addon, manifestUrl: tempManifestUrl(req, token), shownOnce: true });
     }));
     app.get("/:secret/admin/temporary/summary", guard, tempAdmin(async (_req, res) => res.json({ ready: tempStore.ready, mode: tempMode, summary: tempStore.summary() })));

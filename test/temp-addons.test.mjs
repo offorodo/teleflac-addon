@@ -388,3 +388,27 @@ test("Saved Messages state document: newest is read, old copies are removed only
   assert.equal(msgs.length, 1);
   assert.deepEqual(calls, ["send", "send", "delete"]);
 });
+
+
+test("temporary addon service, resource mode and permanent expiry are validated and persisted", async () => {
+  const store = new TempAddonStore({ now: () => T0, mode: "estimated" }); await store.init();
+  const limited = store.create({ name: "Mochy guest", service: "mochy", resourceMode: "limited", expiresAt: T0 + 60_000, bandwidthBytes: GB, deviceLimit: 2 });
+  assert.equal(limited.addon.service, "mochy"); assert.equal(limited.addon.resourceMode, "limited"); assert.equal(limited.addon.bandwidth.limit, GB); assert.equal(limited.addon.devices.limit, 2);
+  const full = store.create({ name: "BitChord full", service: "bitchord", resourceMode: "full", noExpiry: true });
+  assert.equal(full.addon.expiresAt, null); assert.equal(full.addon.bandwidth.limit, null); assert.equal(full.addon.bandwidth.remaining, null); assert.equal(full.addon.devices.limit, 0);
+  assert.equal(store.statusOf(store.get(full.addon.id)), "active"); assert.equal(store.chargeGrant(store.get(full.addon.id), 10 * GB).ok, true);
+  assert.equal(store.get(full.addon.id).bytesUsed, 10 * GB); assert.equal(store.linkTtlSeconds(store.get(full.addon.id), 3600), 3600);
+  assert.throws(() => store.create({ name: "bad service", service: "other", resourceMode: "full", noExpiry: true }), /BitChord or Mochy/);
+  assert.throws(() => store.create({ name: "bad mode", service: "mochy", resourceMode: "unlimited", noExpiry: true }), /limited or full/);
+});
+
+test("temporary Mochy endpoint uses Mochy manifest, track and stream response shapes", async () => {
+  const h = await boot();
+  try {
+    const created = await h.admin("temporary", { method: "POST", body: { name: "Mochy", service: "mochy", resourceMode: "limited", expiresAt: new Date(T0 + 3600_000).toISOString(), bandwidthBytes: GB, deviceLimit: 2 } });
+    assert.equal(created.status, 201); const data = await created.json(); const root = data.manifestUrl.replace("manifest.json", "");
+    const manifest = await (await fetch(data.manifestUrl)).json(); assert.match(manifest.id, /^teleflac-mochy-/); assert.deepEqual(manifest.resources, ["search", "stream"]);
+    const found = await (await fetch(root + "search?q=Midnight")).json(); assert.equal(found.tracks[0].id, rec.id); assert.equal(found.tracks[0].codec, "flac"); assert.equal(found.tracks[0].quality, "LOSSLESS");
+    const stream = await (await fetch(root + "stream/" + rec.id)).json(); assert.equal(stream.format, "flac"); assert.equal(stream.codec, "flac"); assert.equal(stream.quality, "LOSSLESS"); assert.ok(stream.url);
+  } finally { await h.close(); }
+});
