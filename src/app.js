@@ -4,13 +4,14 @@ import { mediaAllowed, parseRange, safeEqual, signedQuery, formatInfo, formatByt
 import { sealToken } from "./token.js";
 import { createSync, createRenderFetchers, createDeplexoFetchers, describeShape } from "./telemetry.js";
 import crypto from "node:crypto";
+import path from "node:path";
 import { TempAddonStore, TempAddonError } from "./temp-addons.js";
 import { CapacityEstimator } from "./capacity.js";
 import { TEMP_UI } from "./temp-ui.js";
 import { CACHE_UI } from "./cache-ui.js";
 import { BACKUP_UI } from "./backup/ui.js";
 import { mountBackupRoutes } from "./backup/routes.js";
-import { activity, recordActivity } from "./activity.js";
+import { activity, recordActivity as addActivityEvent } from "./activity.js";
 
 const TEMP_TAG = "teleflac-temp-v1"; // Saved Messages document holding temporary addon state
 const TEMP_LINK_CEILING_SECONDS = Number(process.env.TEMP_STREAM_TTL) >= 60 ? Number(process.env.TEMP_STREAM_TTL) : 3600;
@@ -144,7 +145,7 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
     if (details.error) parts.push(String(details.error));
     const line = `[${label}]${parts.length ? " · " + parts.join(" · ") : ""}`;
     (error ? console.error : console.log)(line);
-    recordActivity("app", event, details, error);
+    addActivityEvent("app", event, details, error);
     if (["search_found","search_not_found","playback_started","playback_completed","playback_interrupted","playback_error"].includes(event)) recordActivity(event, { title: details.title, artist: details.artist, query: details.query, bytes: details.bytesSent, status: details.status });
     if (event === "search_found") {
       for (const [i, item] of (details.tracks || []).entries()) {
