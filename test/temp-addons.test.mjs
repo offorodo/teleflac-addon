@@ -398,7 +398,7 @@ test("temporary addon service, resource mode and permanent expiry are validated 
   assert.equal(full.addon.expiresAt, null); assert.equal(full.addon.bandwidth.limit, null); assert.equal(full.addon.bandwidth.remaining, null); assert.equal(full.addon.devices.limit, 0);
   assert.equal(store.statusOf(store.get(full.addon.id)), "active"); assert.equal(store.chargeGrant(store.get(full.addon.id), 10 * GB).ok, true);
   assert.equal(store.get(full.addon.id).bytesUsed, 10 * GB); assert.equal(store.linkTtlSeconds(store.get(full.addon.id), 3600), 3600);
-  assert.throws(() => store.create({ name: "bad service", service: "other", resourceMode: "full", noExpiry: true }), /BitChord or Mochy/);
+  assert.throws(() => store.create({ name: "bad service", service: "other", resourceMode: "full", noExpiry: true }), /BitChord, Mochy or LastWave/);
   assert.throws(() => store.create({ name: "bad mode", service: "mochy", resourceMode: "unlimited", noExpiry: true }), /limited or full/);
 });
 
@@ -457,4 +457,24 @@ test("temporary LastWave service survives persistence and revoked links return 4
   assert.ok(restored.authenticate(created.token).ok);
   restored.terminate(created.addon.id);
   assert.equal(restored.authenticate(created.token).ok, false);
+});
+
+
+test("LastWave reports real FLAC STREAMINFO values when the source header provides them", async () => {
+  const header = Buffer.alloc(42);
+  header.write("fLaC", 0, "ascii");
+  header[4] = 0;
+  header.writeUIntBE(34, 5, 3);
+  const packed = (96_000n << 44n) | (23n << 36n) | 1_000_000n;
+  header.writeBigUInt64BE(packed, 18);
+  const source = { ...makeSource(), async *stream(_id, start, end) { yield header.subarray(start, end + 1); } };
+  const h = await boot({ source });
+  try {
+    const a = await h.create({ name: "LastWave metadata", service: "lastwave" });
+    const root = a.manifestUrl.replace("manifest.json", "");
+    const stream = await (await fetch(root + "stream/" + rec.id)).json();
+    assert.equal(stream.sampleRate, 96_000);
+    assert.equal(stream.bitDepth, 24);
+    assert.equal(stream.quality, "Hi-Res Lossless");
+  } finally { await h.close(); }
 });
