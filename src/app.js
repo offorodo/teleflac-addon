@@ -225,7 +225,8 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
   };
   const deplexoLogPollTimer = setInterval(() => importDeplexoRuntimeLogs().catch(() => {}), 15_000);
   deplexoLogPollTimer.unref();
-  importDeplexoRuntimeLogs().catch(() => {});\n  const syncs = {
+  importDeplexoRuntimeLogs().catch(() => {});
+  const syncs = {
     render: {
       bandwidth: createSync({ name: "render.bandwidth", ...renderConfigured, fetchFn: renderFetchers.bandwidth }),
       resources: createSync({ name: "render.resources", ...renderConfigured, fetchFn: renderFetchers.resources }),
