@@ -870,7 +870,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
   app.use("/temporary/:token", (req, res, next) => {
     res.set("Access-Control-Allow-Origin", "*");
     res.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
-    res.set("Access-Control-Allow-Headers", "Range, Content-Type");
+    res.set("Access-Control-Allow-Headers", "Range, Content-Type, X-LW-TS, X-LW-Sign");
     if (req.method === "OPTIONS") return res.status(204).end();
     next();
   });
