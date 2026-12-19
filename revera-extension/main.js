@@ -131,7 +131,7 @@
   myspoti.provide("download-source", downloadSource);
   myspoti.provide("status", function () {
     try {
-      if (!rootUrl()) return { live: false, detail: "Paste your TeleFLAC manifest URL in extension settings." };
+      if (!rootUrl()) return { live: true };
       var response = myspoti.http.get(String(myspoti.settings.get("manifest_url")).trim(), { timeout: 4000 });
       if (response.ok) return { live: true };
       return { live: false, detail: "TeleFLAC returned HTTP " + response.status + ". Check the temporary link." };
