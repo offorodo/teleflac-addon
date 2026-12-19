@@ -223,7 +223,9 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
       activity.addRaw({ service: "deplexo", category: "system", severity, title: `Deplexo runtime · ${severity.toUpperCase()}`, message: raw, event: "deplexo_runtime_log", details: { line: raw, level, at: Number.isFinite(parsedTime) && parsedTime > 0 ? parsedTime : undefined } });
     }
   };
-  const deplexoLogPollTimer = setInterval(() => importDeplexoRuntimeLogs().catch(() => {}), 15_000);\n  deplexoLogPollTimer.unref();\n  importDeplexoRuntimeLogs().catch(() => {});\n  const syncs = {
+  const deplexoLogPollTimer = setInterval(() => importDeplexoRuntimeLogs().catch(() => {}), 15_000);
+  deplexoLogPollTimer.unref();
+  importDeplexoRuntimeLogs().catch(() => {});\n  const syncs = {
     render: {
       bandwidth: createSync({ name: "render.bandwidth", ...renderConfigured, fetchFn: renderFetchers.bandwidth }),
       resources: createSync({ name: "render.resources", ...renderConfigured, fetchFn: renderFetchers.resources }),
