@@ -112,7 +112,7 @@ const sectionHtml = `
 <div id="tmpFormCard" class="card formcard" hidden><strong>New temporary addon</strong>
 <div class="tmp-form">
 <div><label class="label" for="tmpName">Name</label><input id="tmpName" class="input" maxlength="60" placeholder="Guest Music Addon"></div>
-<div><label class="label" for="tmpService">Service</label><select id="tmpService" class="input"><option value="bitchord">BitChord</option><option value="mochy">Mochy</option></select></div>
+<div><label class="label" for="tmpService">Service</label><select id="tmpService" class="input"><option value="bitchord">BitChord</option><option value="mochy">Mochy</option><option value="lastwave">LastWave</option></select></div>
 <div><label class="label" for="tmpResourceMode">Resources</label><select id="tmpResourceMode" class="input"><option value="limited">Limited resources</option><option value="full">Full resources (no addon caps)</option></select></div>
 <div><label class="label" for="tmpExpiryMode">Access duration</label><select id="tmpExpiryMode" class="input"><option value="temporary">Temporary · expires automatically</option><option value="permanent">No expiry · until revoked</option></select></div>
 <div id="tmpExpiryField"><label class="label" for="tmpExp">Expires</label><input id="tmpExp" class="input" type="datetime-local"></div>
@@ -201,7 +201,7 @@ function renderRows(){
       el("button",{text:"Manage",onclick:function(){showDetail(a.id)}}),
       el("button",{class:"danger",text:"Terminate",disabled:a.status==="terminated"?"disabled":null,onclick:function(){terminate(a)}})]);
     tb.appendChild(el("tr",null,[
-      el("td",{text:a.name}),el("td",{text:a.service==="mochy"?"Mochy":"BitChord"}),el("td",{text:a.resourceMode==="full"?"Full":"Limited"}),el("td",null,[badge(a.status)]),el("td",{text:when(a.expiresAt)}),el("td",{text:a.bandwidth.limit==null?"Unlimited":fmt(a.bandwidth.limit)}),
+      el("td",{text:a.name}),el("td",{text:a.service==="mochy"?"Mochy":a.service==="lastwave"?"LastWave":"BitChord"}),el("td",{text:a.resourceMode==="full"?"Full":"Limited"}),el("td",null,[badge(a.status)]),el("td",{text:when(a.expiresAt)}),el("td",{text:a.bandwidth.limit==null?"Unlimited":fmt(a.bandwidth.limit)}),
       el("td",null,[el("div",{text:fmt(a.bandwidth.used)+(a.bandwidth.percent==null?"":" ("+Math.round(pct(a))+"%)")}),bar(a)]),
       el("td",{text:a.bandwidth.remaining==null?"—":fmt(a.bandwidth.remaining)}),el("td",{text:a.devices.active+(a.devices.limit?" / "+a.devices.limit:"")}),el("td",null,[acts])]));
   });
@@ -215,7 +215,7 @@ async function showDetail(id,quiet){
   try{
     var a=(await api("temporary/"+encodeURIComponent(id))).addon;box.hidden=false;box.textContent="";
     var live=a.status!=="terminated";
-    box.appendChild(el("div",{class:"sectionhead"},[el("div",null,[el("strong",{text:a.name}),el("p",{class:"sub",text:(a.service==="mochy"?"Mochy":"BitChord")+" · "+(a.resourceMode==="full"?"Full resources":"Limited resources")+" · Created "+when(a.createdAt)+" · expires "+when(a.expiresAt)})]),el("div",{class:"toolbar"},[
+    box.appendChild(el("div",{class:"sectionhead"},[el("div",null,[el("strong",{text:a.name}),el("p",{class:"sub",text:(a.service==="mochy"?"Mochy":a.service==="lastwave"?"LastWave":"BitChord")+" · "+(a.resourceMode==="full"?"Full resources":"Limited resources")+" · Created "+when(a.createdAt)+" · expires "+when(a.expiresAt)})]),el("div",{class:"toolbar"},[
       el("button",{text:"New link",disabled:live?null:"disabled",title:"Revoke the current link and create a new one",onclick:function(){regen(a)}}),
       el("button",{class:"danger",text:"Terminate",disabled:live?null:"disabled",onclick:function(){terminate(a)}}),
       el("button",{text:"Delete record",disabled:a.status==="active"?"disabled":null,title:"Only for ended addons. History is lost.",onclick:function(){removeRec(a)}}),
@@ -244,7 +244,7 @@ function showResult(r,title){
   box.appendChild(el("div",{class:"tmp-url",text:r.manifestUrl}));
   var b=el("button",{class:"primary",text:"Copy URL"});b.onclick=function(){copy(r.manifestUrl,b)};
   box.appendChild(b);
-  box.appendChild(el("p",{class:"sub",text:(a.service==="mochy"?"Mochy":"BitChord")+" · "+(a.resourceMode==="full"?"Full resources":"Limited resources")+" · Expires "+when(a.expiresAt)+" · allowance "+(a.bandwidth.limit==null?"unlimited":fmt(a.bandwidth.limit))+" · "+(a.devices.limit?a.devices.limit+" devices":"no device limit")}));
+  box.appendChild(el("p",{class:"sub",text:(a.service==="mochy"?"Mochy":a.service==="lastwave"?"LastWave":"BitChord")+" · "+(a.resourceMode==="full"?"Full resources":"Limited resources")+" · Expires "+when(a.expiresAt)+" · allowance "+(a.bandwidth.limit==null?"unlimited":fmt(a.bandwidth.limit))+" · "+(a.devices.limit?a.devices.limit+" devices":"no device limit")}));
   box.appendChild(el("div",{class:"tmp-warn",text:"This URL is a private access credential. Share it only with people you trust. It is shown only now: just a fingerprint is stored, so it cannot be displayed again. If it is lost or leaked, use New link or Terminate."}));
 }
 function syncTempForm(){var full=$("#tmpResourceMode").value==="full";$("#tmpLimits").hidden=full;$("#tmpExpiryField").hidden=$("#tmpExpiryMode").value==="permanent"}

@@ -398,7 +398,7 @@ test("temporary addon service, resource mode and permanent expiry are validated 
   assert.equal(full.addon.expiresAt, null); assert.equal(full.addon.bandwidth.limit, null); assert.equal(full.addon.bandwidth.remaining, null); assert.equal(full.addon.devices.limit, 0);
   assert.equal(store.statusOf(store.get(full.addon.id)), "active"); assert.equal(store.chargeGrant(store.get(full.addon.id), 10 * GB).ok, true);
   assert.equal(store.get(full.addon.id).bytesUsed, 10 * GB); assert.equal(store.linkTtlSeconds(store.get(full.addon.id), 3600), 3600);
-  assert.throws(() => store.create({ name: "bad service", service: "other", resourceMode: "full", noExpiry: true }), /BitChord or Mochy/);
+  assert.throws(() => store.create({ name: "bad service", service: "other", resourceMode: "full", noExpiry: true }), /BitChord, Mochy or LastWave/);
   assert.throws(() => store.create({ name: "bad mode", service: "mochy", resourceMode: "unlimited", noExpiry: true }), /limited or full/);
 });
 
@@ -410,5 +410,71 @@ test("temporary Mochy endpoint uses Mochy manifest, track and stream response sh
     const manifest = await (await fetch(data.manifestUrl)).json(); assert.match(manifest.id, /^teleflac-mochy-ta_/); assert.deepEqual(manifest.resources, ["search", "stream"]);
     const found = await (await fetch(root + "search?q=Midnight")).json(); assert.equal(found.tracks[0].id, rec.id); assert.equal(found.tracks[0].codec, "flac"); assert.equal(found.tracks[0].quality, "LOSSLESS");
     const stream = await (await fetch(root + "stream/" + rec.id)).json(); assert.equal(stream.format, "flac"); assert.equal(stream.codec, "flac"); assert.equal(stream.quality, "LOSSLESS"); assert.ok(stream.url);
+  } finally { await h.close(); }
+});
+
+
+test("temporary LastWave addon implements manifest, search and stream contract", async () => {
+  const h = await boot();
+  try {
+    const created = await h.admin("temporary", { method: "POST", body: { name: "LastWave guest", service: "lastwave", resourceMode: "limited", expiresAt: new Date(T0 + 3600_000).toISOString(), bandwidthBytes: GB, deviceLimit: 2 } });
+    assert.equal(created.status, 201);
+    const data = await created.json(), root = data.manifestUrl.replace("manifest.json", "");
+    const manifestResponse = await fetch(data.manifestUrl);
+    assert.equal(manifestResponse.headers.get("access-control-allow-origin"), "*");
+    const manifest = await manifestResponse.json();
+    assert.deepEqual(manifest.resources, ["search", "stream"]);
+    assert.equal(manifest.name, "LastWave guest");
+    assert.match(manifest.id, /^teleflac-lastwave-ta_/);
+    const foundResponse = await fetch(root + "search?q=Midnight");
+    assert.equal(foundResponse.headers.get("access-control-allow-origin"), "*");
+    const found = await foundResponse.json();
+    assert.equal(found.tracks[0].id, rec.id);
+    assert.equal(found.tracks[0].title, rec.title);
+    assert.equal(found.tracks[0].artist, rec.artist);
+    assert.equal(found.tracks[0].duration, rec.duration);
+    const streamResponse = await fetch(root + "stream/" + rec.id);
+    assert.equal(streamResponse.headers.get("access-control-allow-origin"), "*");
+    const stream = await streamResponse.json();
+    assert.ok(stream.url);
+    assert.equal(stream.format, "flac");
+    assert.equal(stream.codec, "flac");
+    assert.equal(stream.container, "flac");
+    assert.equal(stream.quality, "Lossless");
+    assert.equal(stream.encrypted, false);
+    assert.equal("bitDepth" in stream, false, "unknown bit depth must not be invented");
+    assert.equal("sampleRate" in stream, false, "unknown sample rate must not be invented");
+    assert.equal((await fetch(root + "search?q=Midnight", { method: "OPTIONS" })).status, 204);
+  } finally { await h.close(); }
+});
+
+test("temporary LastWave service survives persistence and revoked links return 404", async () => {
+  const store = new TempAddonStore({ now: () => T0, mode: "estimated" }); await store.init();
+  const created = store.create({ name: "LastWave", service: "lastwave", resourceMode: "full", noExpiry: true });
+  const restored = new TempAddonStore({ now: () => T0, mode: "estimated", load: async () => store.snapshot() });
+  await restored.init();
+  assert.equal(restored.get(created.addon.id).service, "lastwave");
+  assert.ok(restored.authenticate(created.token).ok);
+  restored.terminate(created.addon.id);
+  assert.equal(restored.authenticate(created.token).ok, false);
+});
+
+
+test("LastWave reports real FLAC STREAMINFO values when the source header provides them", async () => {
+  const header = Buffer.alloc(42);
+  header.write("fLaC", 0, "ascii");
+  header[4] = 0;
+  header.writeUIntBE(34, 5, 3);
+  const packed = (96_000n << 44n) | (23n << 36n) | 1_000_000n;
+  header.writeBigUInt64BE(packed, 18);
+  const source = { ...makeSource(), async *stream(_id, start, end) { yield header.subarray(start, end + 1); } };
+  const h = await boot({ source });
+  try {
+    const a = await h.create({ name: "LastWave metadata", service: "lastwave" });
+    const root = a.manifestUrl.replace("manifest.json", "");
+    const stream = await (await fetch(root + "stream/" + rec.id)).json();
+    assert.equal(stream.sampleRate, 96_000);
+    assert.equal(stream.bitDepth, 24);
+    assert.equal(stream.quality, "Hi-Res Lossless");
   } finally { await h.close(); }
 });
