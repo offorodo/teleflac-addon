@@ -344,7 +344,7 @@ test("manager page carries the new sections and its script parses", async () => 
   const h = await boot();
   try {
     const html = await (await fetch(`${h.base}/${secret}/manage`)).text();
-    for (const id of ['id="temporary"', 'id="capCard"', 'data-tab="temporary"', 'id="tmpGen"']) assert.ok(html.includes(id), id);
+    for (const id of ['id="temporary"', 'data-tab="temporary"', 'id="tmpGen"']) assert.ok(html.includes(id), id);
     const start = html.indexOf("<script>") + 8, end = html.indexOf("</script>", start);
     assert.doesNotThrow(() => new Function(html.slice(start, end)));
   } finally { await h.close(); }

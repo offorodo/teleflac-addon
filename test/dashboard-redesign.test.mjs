@@ -29,7 +29,7 @@ async function boot({ store, service } = {}) {
 test("Overview follows the agreed order and carries both new summary cards", async () => {
   const h = await boot();
   const html = await h.page();
-  const ov = html.slice(html.indexOf('<section id="overview"'), html.indexOf('<section id="sources"'));
+  const ov = html.slice(html.indexOf('<section id="overview"'), html.indexOf('<section id="library"'));
   const at = (needle) => { const i = ov.indexOf(needle); assert.ok(i >= 0, `Overview is missing ${needle}`); return i; };
   const order = [at('id="songs"'), at('id="librarySize"'), at('id="sourceCount"'), at('id="played"'), at('aria-label="Monthly bandwidth used"'), at('id="scanBar"'), at('id="backupOverview"'), at('id="tmpOverview"'), at('id="cacheOverview"'), at('id="ovHealthCard"'), at('id="recent"')];
   assert.deepEqual(order, [...order].sort((a, b) => a - b), "the four fixed KPI cards remain first, followed by the unchanged bandwidth card, indexing, backup, temporary addons, cache manager, service health and recent activity");

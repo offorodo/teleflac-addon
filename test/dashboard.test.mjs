@@ -293,13 +293,13 @@ test("home banner holds the live streaming panel and the activity tab shows Depl
   assert.match(hero,/id="currentTracks"/);
   assert.match(hero,/Scan for new songs/);
   assert.match(hero,/Export report/);
-  const overview=html.slice(html.indexOf('<section id="overview"'),html.indexOf('<section id="sources"'));
+  const overview=html.slice(html.indexOf('<section id="overview"'),html.indexOf('<section id="library"'));
   assert.doesNotMatch(overview,/id="currentTracks"/);
   assert.doesNotMatch(overview,/Service &amp; storage|id="telegram"|id="snapshot"|id="searches"|id="uptime"/,"service diagnostics and counters must not clutter Overview");
   const library=html.slice(html.indexOf('<section id="library"'),html.indexOf('<section id="deployments"'));
   for(const id of ["storageAudio"])assert.ok(library.includes('id="'+id+'"'),"library must show "+id);
   const deployments=html.slice(html.indexOf('<section id="deployments"'),html.indexOf('<section id="activity"'));
-  assert.ok(deployments.includes('id="uptime"'),"service uptime belongs in Deployments & logs");
+  assert.ok(!deployments.includes('id="uptime"'),"the Render uptime counter was removed from Deployments & logs");
   assert.ok(overview.includes('id="backupOverview"'),"Overview includes the compact backup summary beside audio delivery");
   for(const id of ["bkOverviewStatus","bkOverviewCount","bkOverviewVerified","bkOverviewMissing","bkOverviewSnapshot","bkOverviewRecovery"])assert.ok(overview.includes('id="'+id+'"'),"backup overview exposes "+id);
   const activity=html.slice(html.indexOf('<section id="activity"'),html.indexOf('<section id="settings"'));
