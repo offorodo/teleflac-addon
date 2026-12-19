@@ -305,6 +305,7 @@ test("home banner holds the live streaming panel and the activity tab shows Depl
   const activity=html.slice(html.indexOf('<section id="activity"'),html.indexOf('<section id="settings"'));
   for(const id of ["diagTelegram","diagSnapshot"])assert.ok(activity.includes('id="'+id+'"'),"diagnostics must show "+id);
   assert.ok(activity.includes("Saved Messages snapshot"),"recovery status must be labelled clearly");
+  assert.match(activity,/<strong>System activity<button type="button" class="info"[^>]*data-info="Shows the latest eight events/,"System activity must explain event sources, severity and recovery labels");
 
   for(const id of ["totalAudioBytes","deliveryBytes","deliveryStreams","sent","streams"])assert.ok(deployments.includes('id="'+id+'"'),"advanced delivery counters live in the reachable Deployments & logs tab: "+id);
   assert.doesNotMatch(overview,/id="totalAudioBytes"/,"raw delivery counters are not on Overview");
