@@ -407,6 +407,19 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
         ...(lossless && metadata.bitDepth ? { bitDepth: metadata.bitDepth } : {}),
       });
     }
+    if (a.service === "revera") {
+      const metadata = await readFlacMetadata(rec);
+      return res.set("Cache-Control", "no-store").json({
+        url, format: f.ext, codec: f.codec || f.ext, container: f.container || f.ext,
+        mimeType: rec.mime || "application/octet-stream",
+        durationMs: rec.duration ? rec.duration * 1000 : undefined,
+        sizeHint: rec.size, expiresInMs: 600000,
+        quality: f.lossless ? ((metadata.bitDepth > 16 || metadata.sampleRate > 44100) ? "Hi-Res FLAC" : "Lossless FLAC") : (bitrate ? `${Math.round(bitrate / 1000)} kbps` : "High"),
+        ...(metadata.sampleRate ? { sampleRate: metadata.sampleRate } : {}),
+        ...(f.lossless && metadata.bitDepth ? { bitDepth: metadata.bitDepth } : {}),
+        encrypted: false,
+      });
+    }
     if (a.service === "lastwave") {
       const metadata = await readFlacMetadata(rec);
       const isLossless = Boolean(f.lossless);
@@ -705,6 +718,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
           if (req.temp?.service === "mochy") return { id: r.id, title: r.title, artist: r.artist || undefined, album: r.album || undefined, duration: r.duration || undefined, codec: f.codec, quality: f.lossless ? "LOSSLESS" : "HIGH" };
           if (req.temp?.service === "lastwave") return { id: r.id, title: r.title, artist: r.artist || undefined, album: r.album || undefined, duration: r.duration || undefined, format: f.ext, audioQuality: f.lossless ? "LOSSLESS" : "HIGH" };
           if (req.temp?.service === "eclipse") return { id: r.id, title: r.title, artist: r.artist || "Unknown Artist", album: r.album || undefined, duration: r.duration || undefined, format: f.ext };
+          if (req.temp?.service === "revera") return { id: r.id, title: r.title, artist: r.artist || "Unknown Artist", album: r.album || undefined, duration: r.duration || undefined, format: f.ext, size: r.size };
           return { id: r.id, title: r.title, artist: r.artist || undefined, duration: r.duration || undefined, format: f.ext, audioQuality: f.lossless ? "LOSSLESS" : "HIGH" };
         }),
         ...(paged ? { nextCursor } : {}),
