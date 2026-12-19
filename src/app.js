@@ -313,9 +313,9 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
   const tempManifestUrl = (req, token) => `${base(req)}/temporary/${token}/manifest.json`;
   // LastWave displays the real FLAC sample rate and bit depth. Read STREAMINFO once per track
   // when available; never infer Hi-Res from the extension or bitrate.
-  const lastWaveMetadata = new Map();
-  const readLastWaveMetadata = async (rec) => {
-    if (lastWaveMetadata.has(rec.id)) return lastWaveMetadata.get(rec.id);
+  const flacMetadata = new Map();
+  const readFlacMetadata = async (rec) => {
+    if (flacMetadata.has(rec.id)) return flacMetadata.get(rec.id);
     const result = {};
     if (String(formatInfo(rec.fileName, rec.mime).ext).toLowerCase() === "flac") {
       try {
@@ -332,10 +332,10 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
           if (sampleRate >= 8000 && sampleRate <= 384000) result.sampleRate = sampleRate;
           if (bitDepth >= 4 && bitDepth <= 32) result.bitDepth = bitDepth;
         }
-      } catch (e) { log("lastwave_metadata_unavailable", { title: rec.title, error: e.message }); }
+      } catch (e) { log("audio_metadata_unavailable", { title: rec.title, error: e.message }); }
     }
-    if (lastWaveMetadata.size >= 512) lastWaveMetadata.clear();
-    lastWaveMetadata.set(rec.id, result);
+    if (flacMetadata.size >= 512) flacMetadata.clear();
+    flacMetadata.set(rec.id, result);
     return result;
   };
   const tempFail = (res, reason) => {
@@ -398,7 +398,7 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
       return res.set("Cache-Control", "no-store").json({ url, format: f.ext, codec: f.codec, quality: f.lossless ? "LOSSLESS" : "HIGH", encrypted: false });
     }
     if (a.service === "eclipse") {
-      const metadata = await readLastWaveMetadata(rec);
+      const metadata = await readFlacMetadata(rec);
       const lossless = Boolean(f.lossless);
       return res.set("Cache-Control", "no-store").json({
         url, format: f.ext, quality: lossless ? ((metadata.bitDepth > 16 || metadata.sampleRate > 44100) ? "Hi-Res Lossless" : "Lossless") : (bitrate ? `${Math.round(bitrate / 1000)} kbps` : "High"),
@@ -408,7 +408,7 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
       });
     }
     if (a.service === "lastwave") {
-      const metadata = await readLastWaveMetadata(rec);
+      const metadata = await readFlacMetadata(rec);
       const isLossless = Boolean(f.lossless);
       const isHiRes = isLossless && ((metadata.bitDepth || 0) > 16 || (metadata.sampleRate || 0) > 44100);
       return res.set("Cache-Control", "no-store").json({
