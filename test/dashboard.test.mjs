@@ -289,6 +289,7 @@ test("each supported audio format filter returns only its own format",async()=>{
 test("home banner holds the live streaming panel and the activity tab shows Deplexo events",async()=>{
   const html=await fetch(base+"/"+SECRET+"/manage").then(r=>r.text());
   const serverSource=await readFile(new URL("../src/app.js",import.meta.url),"utf8");
+  assert.ok(serverSource.includes('const storageRecords=$("#storageRecords");if(storageRecords)storageRecords.textContent=num(j.indexedSongs);'),"Overview tolerates the removed storage-records card");
   const hero=html.slice(html.indexOf('<section class="hero'),html.indexOf("</section>",html.indexOf('<section class="hero')));
   assert.match(hero,/id="currentTracks"/);
   assert.match(hero,/Scan for new songs/);
