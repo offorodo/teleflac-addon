@@ -123,8 +123,8 @@ export class TempAddonStore {
   // ---- status ---------------------------------------------------------------------------------------------------
   statusOf(a, at = this.now()) {
     if (a.terminatedAt) return "terminated";
-    if (at >= a.expiresAt) return "expired";
-    if (a.bytesUsed >= a.bandwidthLimit) return "exhausted";
+    if (a.expiresAt !== null && a.expiresAt !== undefined && at >= a.expiresAt) return "expired";
+    if (a.bandwidthLimit !== null && a.bytesUsed >= a.bandwidthLimit) return "exhausted";
     return "active";
   }
 
@@ -136,20 +136,22 @@ export class TempAddonStore {
 
   view(a, { devices = false } = {}) {
     const at = this.now();
-    const remaining = Math.max(0, a.bandwidthLimit - a.bytesUsed);
+    const remaining = a.bandwidthLimit === null ? null : Math.max(0, a.bandwidthLimit - a.bytesUsed);
     const out = {
       id: a.id,
       name: a.name,
       status: this.statusOf(a, at),
       createdAt: a.createdAt,
       expiresAt: a.expiresAt,
+      service: a.service || "bitchord",
+      resourceMode: a.resourceMode || "limited",
       terminatedAt: a.terminatedAt || null,
       tokenRegeneratedAt: a.tokenRegeneratedAt || null,
       bandwidth: {
         limit: a.bandwidthLimit,
-        used: Math.min(a.bytesUsed, a.bandwidthLimit * 2),
+        used: a.bytesUsed,
         remaining,
-        percent: a.bandwidthLimit ? Math.min(100, Math.round((a.bytesUsed / a.bandwidthLimit) * 1000) / 10) : 0,
+        percent: a.bandwidthLimit ? Math.min(100, Math.round((a.bytesUsed / a.bandwidthLimit) * 1000) / 10) : null,
         mode: this.mode,
       },
       requests: { streams: a.streamRequests, successful: a.streamOk, failed: a.streamFailed },
@@ -185,7 +187,7 @@ export class TempAddonStore {
       s.bytesUsed += a.bytesUsed;
       if (!a.terminatedAt) s.connectedDevices += this.#activeDevices(a, at);
       // Read-only extras for the Overview card, taken from records already in memory (no new counters).
-      if (st === "active" && (s.nearestExpiryAt === null || a.expiresAt < s.nearestExpiryAt)) s.nearestExpiryAt = a.expiresAt;
+      if (st === "active" && a.expiresAt && (s.nearestExpiryAt === null || a.expiresAt < s.nearestExpiryAt)) s.nearestExpiryAt = a.expiresAt;
       if (s.latestCreatedAt === null || a.createdAt > s.latestCreatedAt) { s.latestCreatedAt = a.createdAt; s.latestName = a.name; }
     }
     // monthBytesUsed stays null: only lifetime byte counters are stored, so a monthly figure would have to be invented.
@@ -199,22 +201,25 @@ export class TempAddonStore {
   }
 
   // ---- lifecycle ------------------------------------------------------------------------------------------------
-  create({ name, expiresAt, bandwidthBytes, deviceLimit = 0 }) {
+  create({ name, expiresAt, bandwidthBytes, deviceLimit = 0, service = "bitchord", resourceMode = "limited", noExpiry = false }) {
     this.#requireReady();
     if (this.addons.size >= LIMITS.maxAddons) throw new TempAddonError("too_many", `At most ${LIMITS.maxAddons} temporary addons can be stored; delete old ones first`);
     const cleanName = String(name ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
     if (!cleanName || cleanName.length > LIMITS.nameMax) throw new TempAddonError("bad_name", `Name is required (max ${LIMITS.nameMax} characters)`);
-    const exp = typeof expiresAt === "number" ? expiresAt : Date.parse(expiresAt);
     const at = this.now();
-    if (!Number.isFinite(exp) || exp <= at) throw new TempAddonError("bad_expiry", "Expiration must be a valid date in the future");
-    if (exp - at > LIMITS.maxLifetimeMs) throw new TempAddonError("bad_expiry", "Expiration is too far in the future (max 5 years)");
-    const limit = parseBandwidthBytes(bandwidthBytes);
-    const dev = Number(deviceLimit || 0);
+    if (!["bitchord", "mochy"].includes(service)) throw new TempAddonError("bad_service", "Service must be BitChord or Mochy");
+    if (!["limited", "full"].includes(resourceMode)) throw new TempAddonError("bad_resource_mode", "Resource mode must be limited or full");
+    const permanent = noExpiry === true;
+    const exp = permanent ? null : (typeof expiresAt === "number" ? expiresAt : Date.parse(expiresAt));
+    if (!permanent && (!Number.isFinite(exp) || exp <= at)) throw new TempAddonError("bad_expiry", "Expiration must be a valid date in the future");
+    if (!permanent && exp - at > LIMITS.maxLifetimeMs) throw new TempAddonError("bad_expiry", "Expiration is too far in the future (max 5 years)");
+    const limit = resourceMode === "full" ? null : parseBandwidthBytes(bandwidthBytes);
+    const dev = resourceMode === "full" ? 0 : Number(deviceLimit || 0);
     if (!Number.isInteger(dev) || dev < 0 || dev > LIMITS.maxDeviceLimit) throw new TempAddonError("bad_devices", `Device limit must be 0 (unlimited) to ${LIMITS.maxDeviceLimit}`);
     const token = newToken();
     const a = {
       id: newId(), name: cleanName, tokenHash: sha256(token), createdAt: at, expiresAt: exp,
-      bandwidthLimit: limit, deviceLimit: dev, bytesUsed: 0, streamRequests: 0, streamOk: 0, streamFailed: 0,
+      service, resourceMode, bandwidthLimit: limit, deviceLimit: dev, bytesUsed: 0, streamRequests: 0, streamOk: 0, streamFailed: 0,
       lastActivityAt: 0, lastConnectionAt: 0, uniqueDevices: 0, devices: {}, terminatedAt: 0, tokenRegeneratedAt: 0,
     };
     this.addons.set(a.id, a);
@@ -316,7 +321,7 @@ export class TempAddonStore {
   chargeGrant(a, sizeBytes) {
     const size = Math.max(0, Number(sizeBytes) || 0);
     a.streamRequests++;
-    if (a.bytesUsed + size > a.bandwidthLimit) {
+    if (a.bandwidthLimit !== null && a.bytesUsed + size > a.bandwidthLimit) {
       a.streamFailed++;
       this.#markDirty();
       return { ok: false, reason: "quota" };
@@ -330,6 +335,7 @@ export class TempAddonStore {
 
   /** Seconds a Deplexo link for this addon may live: never past the addon's own expiry. */
   linkTtlSeconds(a, ceilingSeconds) {
+    if (a.expiresAt === null || a.expiresAt === undefined) return ceilingSeconds;
     const left = Math.floor((a.expiresAt - this.now()) / 1000);
     return Math.max(30, Math.min(ceilingSeconds, left));
   }
@@ -345,7 +351,7 @@ export class TempAddonStore {
 
   /** Count delivered bytes. Returns how many of `n` may be sent (the rest would exceed the allowance). */
   addBytes(a, n) {
-    const room = Math.max(0, a.bandwidthLimit - a.bytesUsed);
+    const room = a.bandwidthLimit === null ? n : Math.max(0, a.bandwidthLimit - a.bytesUsed);
     const allowed = Math.min(n, room);
     a.bytesUsed += allowed;
     a.lastActivityAt = this.now();
