@@ -29,7 +29,7 @@
     var space = true;
     for (var i = 0; i < input.length; i++) {
       var code = input.charCodeAt(i);
-      var valid = (code >= 97 && code <= 122) || (code >= 48 && code <= 57);
+      var valid = (code >= 97 && code <= 122) || (code >= 48 && code <= 57) || code > 127;
       if (valid) {
         output += input.charAt(i);
         space = false;
@@ -43,7 +43,7 @@
 
   function artistText(track) {
     if (track.artist) return track.artist;
-    if (Array.isArray(track.artists)) return track.artists.join(" ");
+    if (Array.isArray(track.artists)) return track.artists.map(function (artist) { return typeof artist === "string" ? artist : String(artist && (artist.name || artist.title) || ""); }).join(" ");
     return "";
   }
 
