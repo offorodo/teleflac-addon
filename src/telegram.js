@@ -13,13 +13,29 @@ import { createIndexStore } from "./record-store.js";
 import { CacheManager, cacheConfigFromEnv } from "./cache/index.js";
 import { CustomFile } from "telegram/client/uploads.js";
 
+
 const LIVE_CACHE_MAX = 200; // distinct live-search queries remembered
+const LIVE_SEARCH_CONCURRENCY = 4; // channels searched at the same time in the live Telegram fallback
 const MSG_CACHE_MAX = 64; // Telegram messages remembered for the manager's stream test and local streaming
 /** Map.set that evicts the oldest entries first, so a cache cannot grow without bound. */
 function setBounded(map, key, value, max) {
   map.delete(key);
   map.set(key, value);
   while (map.size > max) map.delete(map.keys().next().value);
+}
+/** Promise.allSettled over items with at most `limit` running at once; results keep the input order. */
+async function mapSettled(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      try { out[i] = { status: "fulfilled", value: await fn(items[i], i) }; }
+      catch (reason) { out[i] = { status: "rejected", reason }; }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
 }
 const CHUNK_TTL_MS = 30_000, CHUNK_CACHE_MAX = 48; // 12 MB of recently fetched chunks, shared by overlapping requests
 const READ_AHEAD_SECONDS = 12, READ_AHEAD_MIN = 2, READ_AHEAD_MAX = 8, READ_AHEAD_DEFAULT = 4;
@@ -1195,20 +1211,39 @@ export class TelegramSource {
       logEvent(cachedRows.length ? "search_cache_hit" : "search_cache_miss", { query: q, count: cachedRows.length });
       return cachedRows;
     }
-    const found = [];
-    try {
-      for (const [peerId, entity] of this.peers) {
-        for await (const msg of this.client.iterMessages(entity, { search: q, filter: new Api.InputMessagesFilterMusic(), limit: 10 })) {
-          const rec = this.toRecord(msg, peerId);
-          if (!rec) continue;
-          this.addRecord(rec, false);
-          const id = this.keptCopy(rec)?.id;
-          if (id && !found.includes(id)) found.push(id);
-        }
+    // Search every channel at once (at most LIVE_SEARCH_CONCURRENCY in flight). Each channel only
+    // collects its own records; they are merged below in this.peers order, so the result order and
+    // the duplicate rule are the same as when the channels were searched one after another.
+    const peers = [...this.peers];
+    const outcomes = await mapSettled(peers, LIVE_SEARCH_CONCURRENCY, async ([peerId, entity]) => {
+      const recs = [];
+      for await (const msg of this.client.iterMessages(entity, { search: q, filter: new Api.InputMessagesFilterMusic(), limit: 10 })) {
+        const rec = this.toRecord(msg, peerId);
+        if (rec) recs.push(rec);
       }
-    } catch (e) {
-      logEvent("telegram_search_failed", { query: q, error: e.message }, true);
-      throw e;
+      return recs;
+    });
+    const found = [];
+    let failed = 0, firstError = null;
+    outcomes.forEach((o, i) => {
+      if (o.status === "rejected") {
+        // A FLOOD_WAIT is logged like any other failure and not retried within this request.
+        failed++; firstError ??= o.reason;
+        const entity = peers[i][1];
+        logEvent("telegram_search_failed", { query: q, channel: entity.title || entity.username || peers[i][0], error: o.reason?.message || String(o.reason) }, true);
+        return;
+      }
+      for (const rec of o.value) {
+        this.addRecord(rec, false);
+        const id = this.keptCopy(rec)?.id;
+        if (id && !found.includes(id)) found.push(id);
+      }
+    });
+    if (peers.length && failed === peers.length) throw firstError; // every channel failed: same as a total failure before
+    if (failed) {
+      // A partial answer is returned but never remembered for 5 minutes.
+      logEvent(found.length ? "telegram_search_found" : "telegram_search_not_found", { query: q, count: found.length });
+      return found.map((i) => this.records.get(i)).filter(Boolean);
     }
     setBounded(this.liveCache, key, { ids: found, at: Date.now() }, LIVE_CACHE_MAX);
     logEvent(found.length ? "telegram_search_found" : "telegram_search_not_found", { query: q, count: found.length });
