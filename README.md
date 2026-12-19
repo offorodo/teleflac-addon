@@ -14,7 +14,7 @@ You choose which Telegram sources to use. TeleFLAC indexes their audio files and
 - Stream the original audio without converting it, with seeking and partial playback.
 - Keep memory use bounded with a three-tier [cache manager](docs/CACHE-MANAGER.md).
 - Copy your music to a private archive channel and save daily index snapshots with [backup & recovery](docs/BACKUP.md).
-- Create temporary guest addon links with their own expiry and bandwidth limit.
+- Create temporary guest addon links for BitChord and **Eclipse Music**, each with its own expiry, bandwidth limit and device restrictions.
 - Monitor bandwidth, CPU/RAM, deployments and logs from the dashboard.
 
 ## How it works
@@ -149,6 +149,14 @@ Use the **Render manifest URL**, not the Deplexo URL.
 ## Temporary addons and indexing capacity
 
 Open the manager (`/YOUR-ADDON-SECRET/manage`).
+
+### Compatibility with other music services
+
+TeleFLAC can now expose temporary guest links as an **Eclipse Music** addon as well as the existing BitChord-compatible addon. In the dashboard's **Temporary addons** tab, choose the service format when creating a link, then use the generated URL in the supported music app.
+
+The Eclipse endpoint provides an Eclipse-compatible manifest and the documented `search` and `stream` operations, including music track results and stream metadata. It uses TeleFLAC's existing Telegram search and playback delivery, and inherits the temporary link's expiry, bandwidth allowance, device limit and revocation controls.
+
+Eclipse album/artist/catalog browsing and ISRC resolution are not currently supported because the Telegram library does not contain enough verified metadata for those features. The main TeleFLAC addon and its BitChord setup remain unchanged.
 
 **Temporary addons** tab: generate separate addon links for guests. Each link has its own random token, expiry, bandwidth allowance and optional device limit, and can be terminated or re-issued on its own. The link looks like `https://YOUR-RENDER-URL/temporary/<token>/manifest.json` and contains no part of your main secret, Telegram session or keys. The link is shown once when created (only a SHA-256 fingerprint is stored).
 
