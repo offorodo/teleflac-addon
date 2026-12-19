@@ -116,9 +116,9 @@ const sectionHtml = `
 <details class="cm-det"><summary>Memory details</summary>
 <div class="cm-cols" style="padding-bottom:8px">
 <div><div class="cm-sub"><strong>Process and container</strong><span class="cm-tag cm-measured">measured</span></div><div id="cmMemM" class="cm-rows cm-compact"></div></div>
-<div><div class="cm-sub"><strong>Cache memory</strong><span class="cm-tag cm-estimated">estimated</span></div><div id="cmMemE" class="cm-rows cm-compact"></div><div class="cm-stack" id="cmBudget" style="height:6px;margin:6px 0 2px"></div><div class="sub" id="cmBudgetLabel" style="font-size:11px"></div></div>
+<div><div class="cm-sub"><strong>Cache memory</strong><button type="button" class="info" aria-label="More information" aria-expanded="false" data-info="Render&#39;s limit covers the whole container, not just the JavaScript heap. Cache figures come from a per-record cost model, not a heap snapshot.">i</button><span class="cm-tag cm-estimated">estimated</span></div><div id="cmMemE" class="cm-rows cm-compact"></div><div class="cm-stack" id="cmBudget" style="height:6px;margin:6px 0 2px"></div><div class="sub" id="cmBudgetLabel" style="font-size:11px"></div></div>
 </div>
-<div class="sub" style="font-size:11px;padding-bottom:10px">Render&#39;s limit covers the whole container, not just the JavaScript heap. Cache figures come from a per-record cost model, not a heap snapshot.</div>
+
 </details>
 
 <details class="cm-det"><summary>Cache events and evictions</summary>

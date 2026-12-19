@@ -97,7 +97,7 @@ const capacityHtml = `
 
 
 const overviewHtml = `
-<div class="card panel ovcard" id="tmpOverview" aria-label="Temporary addons overview"><div class="ovhead"><div><strong>Temporary addons</strong><p class="sub">Guest links with their own expiry and bandwidth allowance</p></div><span id="tmpOvStatus" class="ovpill tone-idle">Loading…</span></div>
+<div class="card panel ovcard" id="tmpOverview" aria-label="Temporary addons overview"><div class="ovhead"><div><strong>Temporary addons<button type="button" class="info" aria-label="More information" aria-expanded="false" data-info="Guest links with their own expiry and bandwidth allowance.">i</button></strong></div><span id="tmpOvStatus" class="ovpill tone-idle">Loading…</span></div>
 <div><div class="ovbig" id="tmpOvActive">—</div><div class="ovbiglabel">Active now</div></div>
 <div class="ovstats"><div class="ovstat"><b id="tmpOvTotal">—</b><span>Generated</span><small>all time</small></div><div class="ovstat"><b id="tmpOvExpired">—</b><span>Expired</span><small id="tmpOvExpiredNote">ended or used up</small></div><div class="ovstat"><b id="tmpOvRevoked">—</b><span>Revoked</span><small>terminated by you</small></div><div class="ovstat"><b id="tmpOvBytes">—</b><span>Bandwidth used</span><small id="tmpOvBytesNote">all time</small></div></div>
 <div><div class="ovbar" id="tmpOvBar" role="img" aria-label="Active, expired and revoked addons"></div><div class="ovlegend" id="tmpOvLegend"></div></div>
@@ -106,7 +106,7 @@ const overviewHtml = `
 <div class="ovlinks"><button class="quiet" data-goto="temporary">Manage Temporary Addons →</button></div></div>`;
 
 const sectionHtml = `
-<section id="temporary" class="view"><div class="sectionhead"><div><strong>Temporary addons</strong><p class="sub">Separate, revocable addon links for guests. Each has its own token, expiry, bandwidth allowance and device limit. Your main addon link is never shared.</p></div><button id="tmpGen" class="primary">+ Generate Temporary Addon</button></div>
+<section id="temporary" class="view"><div class="sectionhead"><div><strong>Temporary addons<button type="button" class="info" aria-label="More information" aria-expanded="false" data-info="Separate, revocable addon links for guests. Each has its own token, expiry, bandwidth allowance and device limit. Your main addon link is never shared.">i</button></strong></div><button id="tmpGen" class="primary">+ Generate Temporary Addon</button></div>
 <div id="tmpMode" class="note"></div>
 <div id="tmpSummary" class="tmp-grid"></div>
 <div id="tmpFormCard" class="card formcard" hidden><strong>New temporary addon</strong>

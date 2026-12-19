@@ -7,7 +7,7 @@
 const tabButton = '<button class="tab" data-tab="backup">Backup & recovery</button>';
 
 const overviewHtml = `
-<div class="card panel ovcard" id="backupOverview" aria-label="Backup and recovery overview"><div class="ovhead"><div><strong>Backup &amp; recovery</strong><p class="sub">How much of your music is safely copied to the private archive</p></div><span id="bkOverviewStatus" class="ovpill tone-idle">Loading…</span></div>
+<div class="card panel ovcard" id="backupOverview" aria-label="Backup and recovery overview"><div class="ovhead"><div><strong>Backup &amp; recovery<button type="button" class="info" aria-label="More information" aria-expanded="false" data-info="How much of your music is safely copied to the private archive.">i</button></strong></div><span id="bkOverviewStatus" class="ovpill tone-idle">Loading…</span></div>
 <div><div class="ovbig" id="bkOverviewVerified">—</div><div class="ovbiglabel">Archive variants verified and safe <span id="bkOverviewOf"></span></div></div>
 <div><div class="ovhead" style="align-items:center"><span class="sub">Archive scan progress</span><strong id="bkOverviewScanPct">—</strong></div><div class="ovbar" role="progressbar" aria-label="Archive scan progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bkOverviewBar"><i style="width:0%"></i></div></div>
 <div class="ovstats"><div class="ovstat"><b id="bkOverviewCount">—</b><span>Archive variants</span><small>indexed in the archive</small></div><div class="ovstat"><b id="bkOverviewMissing">—</b><span>Missing</span><small>gone from the archive</small></div><div class="ovstat"><b id="bkOverviewWaiting">—</b><span>Waiting</span><small>in the transfer queue</small></div><div class="ovstat"><b id="bkOverviewFailed">—</b><span>Failed</span><small>need a retry</small></div></div>
@@ -16,17 +16,17 @@ const overviewHtml = `
 <div class="ovlinks"><button class="quiet" data-goto="backup">Open Backup &amp; Recovery →</button></div></div>`;
 
 const sectionHtml = `
-<section id="backup" class="view"><div class="sectionhead"><div><strong>Backup &amp; recovery</strong><p class="sub">Keeps your music in a private archive channel and saves daily snapshots of your indexes so you can recover.</p></div><button id="bkRefresh" class="quiet">↻ Refresh</button></div>
+<section id="backup" class="view"><div class="sectionhead"><div><strong>Backup &amp; recovery<button type="button" class="info" aria-label="More information" aria-expanded="false" data-info="Keeps your music in a private archive channel and saves daily snapshots of your indexes so you can recover.">i</button></strong></div><button id="bkRefresh" class="quiet">↻ Refresh</button></div>
 
-<div class="card section ovcard" id="bkHealth"><div class="ovhead"><div><strong>1 · Backup health</strong><p class="sub" id="bkHealthWhy">Loading backup status…</p></div><span id="bkHealthPill" class="ovpill tone-idle">Loading…</span></div>
+<div class="card section ovcard" id="bkHealth"><div class="ovhead"><div><strong>1 · Backup health<button type="button" class="info" aria-label="More information" aria-expanded="false" data-info="Each number counts something different, so none of them are added together. Verified = confirmed safe in the archive. Missing = was in the archive but has been deleted. Waiting = queued to be copied. Failed = copy attempts that need a retry.">i</button></strong><p class="sub" id="bkHealthWhy">Loading backup status…</p></div><span id="bkHealthPill" class="ovpill tone-idle">Loading…</span></div>
 <div id="bkBanner" class="ovhelp" hidden></div>
 <div class="ovstats" id="bkHealthGrid"></div>
 <div class="ovrows"><div class="ovrow"><span>Last successful backup</span><strong id="bkLastBackup">—</strong></div><div class="ovrow"><span>Next backup window</span><strong id="bkNextWindow">—</strong></div></div>
-<p class="sub">Each number counts something different, so none of them are added together: Verified = confirmed safe in the archive · Missing = was in the archive but has been deleted · Waiting = queued to be copied · Failed = copy attempts that need a retry.</p></div>
+</div>
 
-<div class="card section"><div class="sectionhead"><div><strong>2 · Backup progress</strong><p class="sub">The four steps TeleFLAC follows, in order.</p></div></div><div id="bkProgress"><div class="ovloading">Loading progress…</div></div><div id="bkReconHelp" class="ovhelp" hidden>TeleFLAC checks the main library against the archive and identifies anything still missing or incomplete.</div></div>
+<div class="card section"><div class="sectionhead"><div><strong>2 · Backup progress</strong></div></div><div id="bkProgress"><div class="ovloading">Loading progress…</div></div><div id="bkReconHelp" class="ovhelp" hidden>TeleFLAC checks the main library against the archive and identifies anything still missing or incomplete.</div></div>
 
-<div class="card section"><strong>3 · Main backup controls</strong><p class="sub">Only the actions that make sense right now are shown. While something is running, the buttons that would start more work are switched off.</p>
+<div class="card section"><strong>3 · Main backup controls<button type="button" class="info" aria-label="More information" aria-expanded="false" data-info="Only the actions that make sense right now are shown. While something is running, the buttons that would start more work are switched off.">i</button></strong>
 <div class="bkctl" style="margin-top:12px">
 <div id="bkBoxScan"><button id="bkScan">Scan archive</button><p>Check the private Telegram archive for stored music.</p></div>
 <div id="bkBoxCompare"><button id="bkCompare">Find missing music</button><p>Compare the main library with the backup archive and queue what is missing.</p></div>
@@ -43,7 +43,7 @@ const sectionHtml = `
 <p class="sub">Creating snapshots exports records TeleFLAC already has. It does not rescan Telegram. <b>Restore</b> replaces the current backup index and queue with the newest valid snapshot, then rescans the archive. It does not touch Telegram messages or the main index, and always asks you to confirm first.</p>
 <details class="section"><summary class="sub" style="cursor:pointer">View snapshot history</summary><div id="bkSnapHistory"></div></details></div>
 
-<div class="card section"><strong>5 · Automatic backup settings</strong><p class="sub">TeleFLAC automatically checks for missing music and backs it up during your selected schedule.</p>
+<div class="card section"><strong>5 · Automatic backup settings<button type="button" class="info" aria-label="More information" aria-expanded="false" data-info="TeleFLAC automatically checks for missing music and backs it up during your selected schedule.">i</button></strong>
 <div class="tmp-form" style="margin-top:10px">
 <div><label class="label" for="bkArchive">Archive Telegram channel</label><input id="bkArchive" class="input" maxlength="200" placeholder="-1001234567890 or @username or t.me link"><div class="fielderr" id="bkArchiveErr"></div></div>
 <div><label class="label" for="bkSnapChan">Shared snapshot destination channel</label><input id="bkSnapChan" class="input" maxlength="200" placeholder="-1009876543210 (must differ from the archive)"><div class="fielderr" id="bkSnapChanErr"></div></div>
@@ -53,10 +53,10 @@ const sectionHtml = `
 <p class="sub">Defaults: Asia/Kathmandu, 00:00 to 06:00. Both channels must be private channels the TeleFLAC Telegram account can post in. Saving checks this with Telegram.</p>
 <div class="toolbar" style="margin-top:8px"><button id="bkSave" class="primary">Save settings</button><span id="bkSaveStatus" class="status" role="status" aria-live="polite"></span></div></div>
 
-<div class="card section"><div class="sectionhead"><div><strong>6 · Backup activity</strong><p class="sub">What happened recently, newest first. Kept while the service is running.</p></div><div class="toolbar"><select id="bkLevel" class="input" style="width:150px" aria-label="Filter backup activity"><option value="">All events</option><option value="error">Errors</option><option value="warn">Warnings</option></select></div></div><div id="bkEvents"><div class="ovloading">Loading activity…</div></div></div>
+<div class="card section"><div class="sectionhead"><div><strong>6 · Backup activity<button type="button" class="info" aria-label="More information" aria-expanded="false" data-info="What happened recently, newest first. Kept while the service is running.">i</button></strong></div><div class="toolbar"><select id="bkLevel" class="input" style="width:150px" aria-label="Filter backup activity"><option value="">All events</option><option value="error">Errors</option><option value="warn">Warnings</option></select></div></div><div id="bkEvents"><div class="ovloading">Loading activity…</div></div></div>
 
 <details class="card section bkadv" id="bkAdvanced"><summary>7 · Advanced diagnostics</summary>
-<p class="sub">Technical detail for troubleshooting. You do not need this day to day.</p>
+
 <strong>FloodWait and memory protection</strong><div id="bkFloodGrid" class="tmp-grid"></div>
 <strong>Archive index</strong><div id="bkArchiveGrid" class="tmp-grid"></div>
 <strong>Reconciliation (main index vs archive)</strong><div id="bkReconGrid" class="tmp-grid"></div>
