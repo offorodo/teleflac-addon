@@ -112,7 +112,7 @@ const sectionHtml = `
 <div id="tmpFormCard" class="card formcard" hidden><strong>New temporary addon</strong>
 <div class="tmp-form">
 <div><label class="label" for="tmpName">Name</label><input id="tmpName" class="input" maxlength="60" placeholder="Guest Music Addon"></div>
-<div><label class="label" for="tmpService">Service</label><select id="tmpService" class="input"><option value="bitchord">BitChord</option><option value="mochy">Mochy</option><option value="lastwave">LastWave</option><option value="eclipse">Eclipse Music</option></select></div>
+<div><label class="label" for="tmpService">Service</label><select id="tmpService" class="input"><option value="bitchord">BitChord</option><option value="mochy">Mochy</option><option value="lastwave">LastWave</option><option value="eclipse">Eclipse Music</option><option value="revera">Revera (Myspoti)</option></select></div>
 <div><label class="label" for="tmpResourceMode">Resources</label><select id="tmpResourceMode" class="input"><option value="limited">Limited resources</option><option value="full">Full resources (no addon caps)</option></select></div>
 <div><label class="label" for="tmpExpiryMode">Access duration</label><select id="tmpExpiryMode" class="input"><option value="temporary">Temporary · expires automatically</option><option value="permanent">No expiry · until revoked</option></select></div>
 <div id="tmpExpiryField"><label class="label" for="tmpExp">Expires</label><input id="tmpExp" class="input" type="datetime-local"></div>
