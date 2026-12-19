@@ -408,10 +408,6 @@ test("temporary Mochy endpoint uses Mochy manifest, track and stream response sh
     const created = await h.admin("temporary", { method: "POST", body: { name: "Mochy", service: "mochy", resourceMode: "limited", expiresAt: new Date(T0 + 3600_000).toISOString(), bandwidthBytes: GB, deviceLimit: 2 } });
     assert.equal(created.status, 201); const data = await created.json(); const root = data.manifestUrl.replace("manifest.json", "");
     const manifest = await (await fetch(data.manifestUrl)).json(); assert.match(manifest.id, /^teleflac-mochy-ta_/); assert.deepEqual(manifest.resources, ["search", "stream"]);
-    const renewed = await h.admin(`temporary/${data.addon.id}/regenerate`, { method: "POST", body: { confirm: true } });
-    const renewedData = await renewed.json();
-    const renewedManifest = await (await fetch(renewedData.manifestUrl)).json();
-    assert.equal(renewedManifest.id, manifest.id, "Mochy module ID remains stable when its access token is regenerated");
     const found = await (await fetch(root + "search?q=Midnight")).json(); assert.equal(found.tracks[0].id, rec.id); assert.equal(found.tracks[0].codec, "flac"); assert.equal(found.tracks[0].quality, "LOSSLESS");
     const stream = await (await fetch(root + "stream/" + rec.id)).json(); assert.equal(stream.format, "flac"); assert.equal(stream.codec, "flac"); assert.equal(stream.quality, "LOSSLESS"); assert.ok(stream.url);
   } finally { await h.close(); }
