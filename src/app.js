@@ -366,6 +366,13 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
     if (a.service === "lastwave") {
       return res.set("Cache-Control", "no-store").json({ id: `teleflac-lastwave-${a.id}`, name: a.name, version, resources: ["search", "stream"] });
     }
+    if (a.service === "eclipse") {
+      return res.set("Cache-Control", "no-store").json({
+        id: `app.teleflac.eclipse.${a.id}`, name: a.name, version,
+        description: "Private Telegram music library · lossless formats when available",
+        resources: ["search", "stream"], types: ["track"], contentType: "music",
+      });
+    }
     res.set("Cache-Control", "no-store").json(common);
   };
   const tempStreamInfo = async (req, res) => {
@@ -389,6 +396,16 @@ export function createApp(source, { secret, mediaSecret, publicUrl, version = "1
     }
     if (a.service === "mochy") {
       return res.set("Cache-Control", "no-store").json({ url, format: f.ext, codec: f.codec, quality: f.lossless ? "LOSSLESS" : "HIGH", encrypted: false });
+    }
+    if (a.service === "eclipse") {
+      const metadata = await readLastWaveMetadata(rec);
+      const lossless = Boolean(f.lossless);
+      return res.set("Cache-Control", "no-store").json({
+        url, format: f.ext, quality: lossless ? ((metadata.bitDepth > 16 || metadata.sampleRate > 44100) ? "Hi-Res Lossless" : "Lossless") : (bitrate ? `${Math.round(bitrate / 1000)} kbps` : "High"),
+        codec: f.codec || f.ext, container: f.container || f.ext, manifest: "none", encrypted: false,
+        ...(metadata.sampleRate ? { sampleRate: metadata.sampleRate } : {}),
+        ...(lossless && metadata.bitDepth ? { bitDepth: metadata.bitDepth } : {}),
+      });
     }
     if (a.service === "lastwave") {
       const metadata = await readLastWaveMetadata(rec);
@@ -687,6 +704,7 @@ button:disabled{opacity:.45;cursor:wait;box-shadow:none}
           const f = formatInfo(r.fileName, r.mime);
           if (req.temp?.service === "mochy") return { id: r.id, title: r.title, artist: r.artist || undefined, album: r.album || undefined, duration: r.duration || undefined, codec: f.codec, quality: f.lossless ? "LOSSLESS" : "HIGH" };
           if (req.temp?.service === "lastwave") return { id: r.id, title: r.title, artist: r.artist || undefined, album: r.album || undefined, duration: r.duration || undefined, format: f.ext, audioQuality: f.lossless ? "LOSSLESS" : "HIGH" };
+          if (req.temp?.service === "eclipse") return { id: r.id, title: r.title, artist: r.artist || "Unknown Artist", album: r.album || undefined, duration: r.duration || undefined, format: f.ext };
           return { id: r.id, title: r.title, artist: r.artist || undefined, duration: r.duration || undefined, format: f.ext, audioQuality: f.lossless ? "LOSSLESS" : "HIGH" };
         }),
         ...(paged ? { nextCursor } : {}),
