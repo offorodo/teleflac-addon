@@ -1298,11 +1298,11 @@ button.quiet,.quiet{background:transparent!important;border-color:transparent!im
 <div class="card kpi"><div class="kpihead"><span class="kicker">Songs streamed</span><i class="chip c4">▶</i></div><div id="played" class="metric">—</div><div class="hint">Unique songs fully delivered</div></div>
 </div>
 <div class="card bw section" aria-label="Monthly bandwidth used"><div class="bwhead"><strong>Bandwidth used this month</strong><span class="pill">Provider data</span></div><div class="bwgrid"><div class="bwrow"><div class="bwtop"><span>Deplexo · this app</span><strong id="deplexoBandwidthPercent">—</strong></div><div id="deplexoBandwidthUsed" class="bwused">—</div><div class="bwtrack"><i id="deplexoBandwidthBar"></i></div><small id="deplexoBandwidthStatus">Waiting for Deplexo…</small></div><div class="bwrow"><div class="bwtop"><span>Render · this service</span><strong id="renderBandwidthPercent">—</strong></div><div id="renderBandwidthUsed" class="bwused">—</div><div class="bwtrack"><i id="renderBandwidthBar"></i></div><small id="renderBandwidthStatus">Waiting for Render…</small></div></div></div>
-<div class="card scan section"><div class="split"><strong>Indexing progress</strong><span id="scanState" class="pill">Idle</span><strong id="scanPercent" class="metric" style="font-size:19px">—</strong></div><div class="track"><div id="scanBar" class="bar"></div></div><div class="scanmeta"><span id="scanMessage">Waiting for scan status…</span><span id="scanDetail"></span></div></div>
+<div class="section">CACHE_OVERVIEW_SLOT</div>
 <div class="ovgrid">BACKUP_OVERVIEW_SLOT
 TEMP_OVERVIEW_SLOT
 </div>
-<div class="section">CACHE_OVERVIEW_SLOT</div>
+<div class="card scan section"><div class="split"><strong>Indexing progress</strong><span id="scanState" class="pill">Idle</span><strong id="scanPercent" class="metric" style="font-size:19px">—</strong></div><div class="track"><div id="scanBar" class="bar"></div></div><div class="scanmeta"><span id="scanMessage">Waiting for scan status…</span><span id="scanDetail"></span></div></div>
 <div class="card section ovcard" id="ovHealthCard" aria-label="Service health"><div class="ovhead"><div><strong>Service health</strong><p class="sub" id="ovHealthSummary">Checking everything…</p></div><span id="ovHealthPill" class="ovpill tone-idle">Checking</span></div><div id="ovHealthItems" class="ovhealthlist"></div><ul id="ovHealthIssues" hidden></ul></div>
 
 <div class="card section"><div class="sectionhead"><strong>Recent activity</strong><button class="quiet" data-goto="deployments">View logs →</button></div><div id="recent" class="activity muted">No activity yet.</div></div></section>

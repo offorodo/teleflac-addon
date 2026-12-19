@@ -31,8 +31,8 @@ test("Overview follows the agreed order and carries both new summary cards", asy
   const html = await h.page();
   const ov = html.slice(html.indexOf('<section id="overview"'), html.indexOf('<section id="library"'));
   const at = (needle) => { const i = ov.indexOf(needle); assert.ok(i >= 0, `Overview is missing ${needle}`); return i; };
-  const order = [at('id="songs"'), at('id="librarySize"'), at('id="sourceCount"'), at('id="played"'), at('aria-label="Monthly bandwidth used"'), at('id="scanBar"'), at('id="backupOverview"'), at('id="tmpOverview"'), at('id="cacheOverview"'), at('id="ovHealthCard"'), at('id="recent"')];
-  assert.deepEqual(order, [...order].sort((a, b) => a - b), "the four fixed KPI cards remain first, followed by the unchanged bandwidth card, indexing, backup, temporary addons, cache manager, service health and recent activity");
+  const order = [at('id="songs"'), at('id="librarySize"'), at('id="sourceCount"'), at('id="played"'), at('aria-label="Monthly bandwidth used"'), at('id="cacheOverview"'), at('id="backupOverview"'), at('id="tmpOverview"'), at('id="scanBar"'), at('id="ovHealthCard"'), at('id="recent"')];
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), "the four fixed KPI cards remain first, followed by the unchanged bandwidth card, cache manager, backup, temporary addons, indexing, service health and recent activity");
   for (const id of ["tmpOvActive", "tmpOvTotal", "tmpOvExpired", "tmpOvRevoked", "tmpOvBytes", "tmpOvMonth", "tmpOvLatest", "tmpOvNext", "tmpOvStatus"]) assert.ok(ov.includes(`id="${id}"`), `temporary addons card shows ${id}`);
   for (const id of ["bkOverviewStatus", "bkOverviewVerified", "bkOverviewCount", "bkOverviewMissing", "bkOverviewWaiting", "bkOverviewFailed", "bkOverviewScanPct", "bkOverviewLast", "bkOverviewSnapshot", "bkOverviewRecovery"]) assert.ok(ov.includes(`id="${id}"`), `backup card shows ${id}`);
   assert.ok(ov.includes('data-goto="temporary"') && /Manage Temporary Addons/.test(ov), "temporary addons card links to its tab");
