@@ -9,6 +9,7 @@ import { TempAddonStore, TempAddonError } from "./temp-addons.js";
 import { CapacityEstimator } from "./capacity.js";
 import { TEMP_UI } from "./temp-ui.js";
 import { CACHE_UI } from "./cache-ui.js";
+import { LAYOUT_UI, arrangeManager } from "./layout-ui.js";
 import { BACKUP_UI } from "./backup/ui.js";
 import { mountBackupRoutes } from "./backup/routes.js";
 import { activity, recordActivity as addActivityEvent } from "./activity.js";
@@ -1457,7 +1458,7 @@ button.info:focus-visible{outline:2px solid #0071e3;outline-offset:2px}
 #infoPop .cm-help-foot{font-size:11.5px;color:#6e6e73!important;margin-top:10px!important}</style></head><body><main class="wrap">
 <header class="top"><div class="brand"><div class="logo">♫</div><div><div class="eyebrow">YOUR PERSONAL MUSIC CLOUD</div><h1>TeleFLAC</h1><p class="sub subtle">Channel manager · Library · Sources · Streaming · Service health</p></div></div><div class="actions"><span class="pill"><i id="healthdot" class="dot"></i><span id="health">Connecting…</span></span><button id="refresh" class="quiet">↻ Refresh</button></div></header>
 <section class="hero hero2"><div class="heroText"><h2>All your music.<br>One beautiful place.</h2><p>Your Telegram music library, thoughtfully organized. Discover, manage and stream with ease.</p><div class="actions"><button id="scanNow" class="primary">▶ Scan for new songs</button><button id="export" class="quiet">⇩ Export report</button></div></div>
-<aside id="nowCard" class="now" aria-live="polite"><div class="nowhead"><div class="nowtitle"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>NOW STREAMING</div><span class="nowvia">via Deplexo</span></div><div id="currentTracks" class="nowlist skel">Loading live streams</div></aside></section>
+<aside id="nowCard" class="now" aria-live="polite"><div class="nowhead"><div class="nowtitle"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Now streaming</div><span class="nowvia">via Deplexo</span></div><div id="currentTracks" class="nowlist skel">Loading live streams</div></aside></section>
 <nav class="tabs"><button class="tab active" data-tab="overview">Overview</button><button class="tab" data-tab="sources">Sources & indexing</button><button class="tab" data-tab="library">Music library</button><button class="tab" data-tab="activity">Activity & logs</button><button class="tab" data-tab="deployments">Deployments</button></nav>
 <section id="overview" class="view active">
 <div class="kpis">
@@ -1620,16 +1621,29 @@ const step=now=>{const p=Math.min(1,(now-t0)/d),k=1-Math.pow(1-p,3),cur=p>=1?to:
 el._raf=requestAnimationFrame(step)}
 function nowLive(on){const n=$("#nowCard");if(n)n.classList.toggle("live",!!on)}
 function renderTracks(list){
-const box=$("#currentTracks");box.classList.remove("skel");
-if(!list.length){box.dataset.mode="text";nowLive(false);box.textContent="Nothing is streaming right now";return}
+const box=$("#currentTracks"),card=$("#nowCard"),ease="cubic-bezier(.32,.72,0,1)";box.classList.remove("skel");
+card.querySelector(".nowtitle").dataset.count=list.length;
+if(!list.length){box.dataset.mode="text";delete box.dataset.n;nowLive(false);box.textContent="Nothing is streaming right now";return}
 if(box.dataset.mode!=="list"){box.textContent="";box.dataset.mode="list"}
 nowLive(true);
-const keys=list.map((x,i)=>x.id||((x.artist||"")+"|"+(x.title||"")+"|"+i));
-[...box.children].forEach(c=>{if(!keys.includes(c.dataset.k))c.remove()});
-list.forEach((x,i)=>{let row=[...box.children].find(c=>c.dataset.k===keys[i]);
-if(!row){row=document.createElement("div");row.className="trk";row.dataset.k=keys[i];const n=document.createElement("div"),b=document.createElement("div"),f=document.createElement("i"),m=document.createElement("div");n.className="trkname";n.textContent=(x.artist?x.artist+" — ":"")+x.title;b.className="trkbar";b.append(f);m.className="trkmeta";row.append(n,b,m);box.append(row)}
+const seen={},items=list.slice().sort((a,b)=>(Date.parse(a.startedAt)||0)-(Date.parse(b.startedAt)||0)).map(x=>{const id=String(x.id||[x.startedAt,x.artist,x.title].join("|"));seen[id]=(seen[id]||0)+1;return{x,k:id+"#"+seen[id]}});
+const rows=[...box.children].filter(r=>!r.classList.contains("out")),keys=items.map(t=>t.k),n=String(Math.min(items.length,3));
+const changed=box.dataset.n!==n||rows.map(r=>r.dataset.k).join()!==keys.join(),motion=changed&&!reduceMotion&&!document.hidden&&!!box.offsetParent;
+const height=card.offsetHeight,before=new Map(rows.map(r=>[r.dataset.k,r.getBoundingClientRect()]));
+const gone=rows.filter(r=>!keys.includes(r.dataset.k)).map(r=>[r,r.offsetLeft,r.offsetTop,r.offsetWidth]);
+for(const [r,l,t,w] of gone){if(!motion){r.remove();continue}r.classList.add("out");Object.assign(r.style,{position:"absolute",left:l+"px",top:t+"px",width:w+"px"});r.animate([{opacity:1},{opacity:0,transform:"scale(.92)",filter:"blur(8px)"}],{duration:300,easing:ease,fill:"forwards"}).onfinish=()=>r.remove()}
+box.dataset.n=n;
+const shown=items.map(({x,k})=>{let row=rows.find(r=>r.dataset.k===k);
+if(!row){row=document.createElement("div");row.className="trk";row.dataset.k=k;
+for(const c of ["trkart","trkname","trkartist","trkbar","trkmeta"]){const d=document.createElement("div");d.className=c;row.append(d)}
+row.children[0].textContent="♫";row.children[1].textContent=x.title;row.children[2].textContent=x.artist||"Unknown artist";row.children[3].append(document.createElement("i"))}
+if(changed)box.append(row);
 const pct=x.expectedBytes?Math.min(100,(Number(x.bytesSent)||0)/x.expectedBytes*100):0;row.querySelector(".trkbar i").style.width=pct+"%";
-tween(row.querySelector(".trkmeta"),[x.bytesSent],a=>fmt(a[0])+" sent"+(x.expectedBytes?" / "+fmt(x.expectedBytes):""))})}
+tween(row.querySelector(".trkmeta"),[x.bytesSent],a=>fmt(a[0])+" sent"+(x.expectedBytes?" / "+fmt(x.expectedBytes):""));return row});
+if(!motion)return;
+for(const row of shown){const o=before.get(row.dataset.k),r=row.getBoundingClientRect();
+row.animate(o?[{transform:"translate("+(o.left-r.left)+"px,"+(o.top-r.top)+"px)"},{transform:"none"}]:[{opacity:0,transform:"translateY(14px) scale(.94)",filter:"blur(10px)"},{opacity:1,transform:"none",filter:"blur(0)"}],{duration:520,easing:ease})}
+card.animate([{height:height+"px"},{height:card.offsetHeight+"px"}],{duration:520,easing:ease})}
 function renderDelivery(j,dl){
 const all=[$("#deliveryBytes"),$("#deliveryStreams"),$("#totalAudioBytes"),$("#currentTracks")],box=$("#currentTracks");
 if(dl.configured===false){for(const e of all.slice(0,2)){e.classList.remove("skel");e.textContent="—"}tween($("#totalAudioBytes"),[j.bytesServed],a=>fmt(a[0]));box.classList.remove("skel");box.dataset.mode="text";nowLive(false);box.textContent="Audio is served by this service";return}
@@ -1737,7 +1751,7 @@ const MANAGE_HTML = (() => {
   html = swap(html, '<button class="tab" data-tab="deployments">Deployments</button>', (a) => a + TEMP_UI.tabButton + BACKUP_UI.tabButton);
   html = swap(html, "BACKUP_OVERVIEW_SLOT", () => BACKUP_UI.overviewHtml);
   html = swap(html, "TEMP_OVERVIEW_SLOT", () => TEMP_UI.overviewHtml);
-  html = swap(html, '<section id="sources" class="view">', (a) => a + '<details class="card advanced" id="capDetails" open style="margin:0 0 14px"><summary><strong>Advanced · Indexing Capacity</strong></summary>' + TEMP_UI.capacityHtml + '</details>');
+  html = swap(html, '<div class="note">Removing a source deletes its indexed songs and checkpoint. Copies from other channels remain.</div>', (a) => '<details class="card advanced section" id="capDetails" open><summary><strong>Advanced · Indexing Capacity</strong></summary>' + TEMP_UI.capacityHtml + '</details>' + a);
   html = swap(html, "CACHE_OVERVIEW_SLOT", () => CACHE_UI.overviewHtml);
   html = swap(html, '<section id="settings" class="view">', (a) => TEMP_UI.sectionHtml + BACKUP_UI.sectionHtml + a);
   html = swap(html, "</script></body></html>", (a) => TEMP_UI.js + BACKUP_UI.js + a);
@@ -1746,7 +1760,10 @@ const MANAGE_HTML = (() => {
   html = swap(html, TEMP_UI.tabButton, (a) => a + CACHE_UI.tabButton);
   html = swap(html, '<section id="settings" class="view">', (a) => CACHE_UI.sectionHtml + a);
   html = swap(html, "</script></body></html>", (a) => CACHE_UI.js + a);
-  return html;
+  // Layout pass last: tab order and grouping, tab bar under the header, compact hero, last in the cascade.
+  html = swap(html, "</style></head><body><main class=\"wrap\">", (a) => LAYOUT_UI.css + a);
+  html = swap(html, "</script></body></html>", (a) => LAYOUT_UI.js + a);
+  return arrangeManager(html);
 })();
 
  
